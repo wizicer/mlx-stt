@@ -41,6 +41,20 @@ def test_help_does_not_import_mlx(capsys):
     assert newly_imported_mlx_modules(before) == []
 
 
+def test_serve_help_does_not_import_mlx(capsys):
+    before = set(sys.modules)
+
+    with pytest.raises(SystemExit) as exc_info:
+        main(["serve", "--help"])
+
+    assert exc_info.value.code == 0
+    help_output = capsys.readouterr().out
+    assert "--port" in help_output
+    assert "--api-key" in help_output
+    assert "--memory-budget" in help_output
+    assert newly_imported_mlx_modules(before) == []
+
+
 def test_package_version_matches_pyproject():
     import tomllib
 

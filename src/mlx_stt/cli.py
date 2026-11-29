@@ -64,7 +64,7 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--aligner-path", type=Path, help="local forced-aligner model directory")
     serve.add_argument(
         "--memory-budget",
-        help="memory budget for loaded models, e.g. 12GB, 8GiB, or 75% (default: 75% of physical memory)",
+        help="memory budget for loaded models, e.g. 12GB, 8GiB, or 75%% (default: 75%% of physical memory)",
     )
     serve.add_argument("--api-key", help="require this Bearer token; defaults to MLX_STT_API_KEY when set")
     serve.add_argument(
