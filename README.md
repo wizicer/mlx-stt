@@ -113,6 +113,24 @@ mlx-stt serve
 
 The service listens on `127.0.0.1:8080` by default. If `ffmpeg` is missing at startup, `mlx-stt` prints a warning immediately; in that state it can only process 16 kHz mono PCM WAV input directly. `/health` also reports `ffmpeg_available`.
 
+By default, the server allows and loads the 1.7B model. Allow multiple models with `--model`; repeat the flag or use comma-separated values:
+
+```bash
+mlx-stt serve --model qwen3-asr-1.7b-8bit --model qwen3-asr-0.6b-8bit
+```
+
+The default model is `qwen3-asr-1.7b-8bit` when it is allowed; otherwise the first allowed model is used. Clients can select an allowed model by passing its alias, short name, Hugging Face repo ID, or `default` in the request `model` field. OpenAI compatibility names such as `whisper-1` also resolve to the default model.
+
+Models are loaded on demand. `/v1/models` lists allowed models and whether each one is currently loaded, and `/health` reports `allowed_models`, `loaded_models`, and `memory_budget_bytes`. The server shares one forced aligner across ASR models. It estimates model memory and evicts least-recently-used ASR models when needed to stay within `--memory-budget`; the default budget is 75% of physical memory and accepts values such as `12GB`, `8GiB`, or `75%`. If no loaded model can satisfy a request, the API returns HTTP 503 with `code: insufficient_memory`.
+
+For multiple local model directories, map each path to an alias:
+
+```bash
+mlx-stt serve \
+  --model qwen3-asr-1.7b-8bit --model qwen3-asr-0.6b-8bit \
+  --model-path qwen3-asr-0.6b-8bit=/path/to/Qwen3-ASR-0.6B-8bit
+```
+
 The simplest request does not require a model name and uses the server's configured default model:
 
 ```bash

@@ -113,6 +113,24 @@ mlx-stt serve
 
 服务默认监听 `127.0.0.1:8080`。启动时如果未检测到 `ffmpeg`，会立即在终端输出警告；此时只能直接处理 16 kHz mono PCM WAV 输入。`/health` 中的 `ffmpeg_available` 也会显示检测结果。
 
+默认情况下，服务允许并加载 1.7B 模型。可以通过多次 `--model` 或逗号分隔来允许多个模型：
+
+```bash
+mlx-stt serve --model qwen3-asr-1.7b-8bit --model qwen3-asr-0.6b-8bit
+```
+
+默认模型是 `qwen3-asr-1.7b-8bit`（如果它在允许列表中）；否则使用第一个允许的模型。客户端可以在请求的 `model` 字段中传入 alias、短名称、Hugging Face repo ID 或 `default` 来选择允许的模型；`whisper-1` 等 OpenAI 兼容名称也会映射到默认模型。
+
+模型按需加载。`/v1/models` 会列出允许的模型以及当前是否已加载；`/health` 会返回 `allowed_models`、`loaded_models` 和 `memory_budget_bytes`。所有 ASR 模型共享同一个 forced aligner。服务会根据 `--memory-budget` 估算模型内存，并在需要时按 LRU 淘汰 ASR 模型；默认预算为物理内存的 75%，也支持 `12GB`、`8GiB`、`75%` 等写法。如果内存预算不足以加载任何模型，请求会返回 HTTP 503 和 `code: insufficient_memory`。
+
+多个本地模型目录可以使用 `alias=/path` 形式指定：
+
+```bash
+mlx-stt serve \
+  --model qwen3-asr-1.7b-8bit --model qwen3-asr-0.6b-8bit \
+  --model-path qwen3-asr-0.6b-8bit=/path/to/Qwen3-ASR-0.6B-8bit
+```
+
 最简单的请求不需要传模型名，会使用服务启动时的默认模型：
 
 ```bash

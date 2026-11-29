@@ -17,6 +17,7 @@ class ModelSpec:
     repo_id: str
     kind: str
     approximate_download: str
+    estimated_runtime_memory_gb: float = 0.0
 
 
 ASR_MODELS = {
@@ -25,12 +26,14 @@ ASR_MODELS = {
         repo_id="mlx-community/Qwen3-ASR-1.7B-8bit",
         kind="asr",
         approximate_download="2.47 GB",
+        estimated_runtime_memory_gb=6.0,
     ),
     "qwen3-asr-0.6b-8bit": ModelSpec(
         alias="qwen3-asr-0.6b-8bit",
         repo_id="mlx-community/Qwen3-ASR-0.6B-8bit",
         kind="asr",
         approximate_download="1.01 GB",
+        estimated_runtime_memory_gb=4.5,
     ),
 }
 ALIGNER_MODELS = {
@@ -39,6 +42,7 @@ ALIGNER_MODELS = {
         repo_id="mlx-community/Qwen3-ForcedAligner-0.6B-8bit",
         kind="forced-aligner",
         approximate_download="1.28 GB",
+        estimated_runtime_memory_gb=2.5,
     )
 }
 

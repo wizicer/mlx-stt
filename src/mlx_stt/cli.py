@@ -49,9 +49,23 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--host", default="127.0.0.1", help="host interface to bind (default: 127.0.0.1)")
     serve.add_argument("--port", type=int, default=8080, help="port to bind (default: 8080)")
     serve.add_argument("--language", default="Chinese", help="default language passed to Qwen3-ASR")
-    serve.add_argument("--model", choices=sorted(ASR_MODELS), default=DEFAULT_ASR_ALIAS, help="ASR model alias")
-    serve.add_argument("--model-path", type=Path, help="local ASR model directory")
+    serve.add_argument(
+        "--model",
+        action="append",
+        default=[],
+        help="ASR model alias, short name, or repo ID to allow; repeat or comma-separate for multiple models",
+    )
+    serve.add_argument(
+        "--model-path",
+        action="append",
+        default=[],
+        help="local ASR model directory; use alias=/path when allowing multiple models",
+    )
     serve.add_argument("--aligner-path", type=Path, help="local forced-aligner model directory")
+    serve.add_argument(
+        "--memory-budget",
+        help="memory budget for loaded models, e.g. 12GB, 8GiB, or 75% (default: 75% of physical memory)",
+    )
     serve.add_argument("--api-key", help="require this Bearer token; defaults to MLX_STT_API_KEY when set")
     serve.add_argument(
         "--log-level",
@@ -147,13 +161,71 @@ def command_models_install(args: argparse.Namespace) -> int:
     return 0
 
 
+def _model_tokens(values: list[str] | None) -> list[str]:
+    tokens: list[str] = []
+    for value in values or []:
+        for part in str(value).split(","):
+            token = part.strip()
+            if token:
+                tokens.append(token)
+    return tokens
+
+
+def _canonical_asr_alias(token: str, aliases) -> str | None:
+    lookup: dict[str, str] = {}
+    for alias in aliases:
+        spec = ASR_MODELS[alias]
+        for key in (spec.alias, spec.alias.removesuffix("-8bit"), spec.repo_id):
+            lookup[key.lower()] = alias
+    return lookup.get(token.strip().lower())
+
+
+def parse_serve_models(values: list[str] | None) -> list[str]:
+    tokens = _model_tokens(values) or [DEFAULT_ASR_ALIAS]
+    aliases: list[str] = []
+    seen: set[str] = set()
+    for token in tokens:
+        alias = _canonical_asr_alias(token, ASR_MODELS)
+        if alias is None:
+            raise MlxSttError(f"Unknown ASR model alias: {token}")
+        if alias not in seen:
+            seen.add(alias)
+            aliases.append(alias)
+    return aliases
+
+
+def parse_model_paths(values: list[str] | None, allowed_aliases: list[str]) -> dict[str, Path]:
+    paths: dict[str, Path] = {}
+    for raw in values or []:
+        text = str(raw).strip()
+        if not text:
+            continue
+        if "=" in text:
+            alias_token, path_text = text.split("=", 1)
+            alias = _canonical_asr_alias(alias_token, allowed_aliases)
+            if alias is None:
+                raise MlxSttError(f"--model-path alias is not in the allowed model list: {alias_token.strip()}")
+        else:
+            if len(allowed_aliases) != 1:
+                raise MlxSttError("--model-path without alias= requires exactly one allowed --model")
+            alias = allowed_aliases[0]
+            path_text = text
+        path_value = path_text.strip()
+        if not path_value:
+            raise MlxSttError("--model-path requires a model directory")
+        if alias in paths:
+            raise MlxSttError(f"Duplicate --model-path for {alias}")
+        paths[alias] = Path(path_value).expanduser()
+    return paths
+
+
 def command_serve(args: argparse.Namespace) -> int:
     if not 1 <= args.port <= 65535:
         raise MlxSttError("--port must be between 1 and 65535")
 
     from .audio import ffmpeg_executable
     from .server import serve
-    from .transcribe import TranscriptionEngine
+    from .serving import ServingEngine, parse_memory_budget, physical_memory_bytes
 
     if ffmpeg_executable() is None:
         print(
@@ -162,13 +234,20 @@ def command_serve(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
 
-    engine = TranscriptionEngine(
-        model_alias=args.model,
-        model_path=args.model_path,
+    allowed_aliases = parse_serve_models(args.model)
+    default_alias = DEFAULT_ASR_ALIAS if DEFAULT_ASR_ALIAS in allowed_aliases else allowed_aliases[0]
+    model_paths = parse_model_paths(args.model_path, allowed_aliases)
+    memory_budget_bytes = parse_memory_budget(args.memory_budget, physical_memory_bytes())
+    engine = ServingEngine(
+        allowed_aliases=allowed_aliases,
+        default_alias=default_alias,
+        model_paths=model_paths,
         aligner_path=args.aligner_path,
         language=args.language,
         chunk_seconds=args.chunk_seconds,
+        memory_budget_bytes=memory_budget_bytes,
     )
+    engine.load()
     serve(
         engine,
         host=args.host,

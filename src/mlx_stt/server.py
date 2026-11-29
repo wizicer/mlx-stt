@@ -17,8 +17,7 @@ from starlette.routing import Route
 
 from .audio import ffmpeg_executable
 from .errors import MlxSttError
-from .models import ASR_MODELS
-from .transcribe import TranscriptionEngine
+from .serving import InsufficientMemoryError, ServingEngine
 
 OPENAI_COMPATIBILITY_MODELS = {
     "whisper-1",
@@ -110,38 +109,16 @@ def parse_timestamp_granularities(form: FormData) -> set[str]:
     return granularities
 
 
-def configured_model_ids(engine: TranscriptionEngine) -> set[str]:
-    spec = engine.asr_spec
-    return {
-        "default",
-        spec.alias,
-        spec.alias.removesuffix("-8bit"),
-        spec.repo_id,
-    }
-
-
-def validate_model(value: str | None, engine: TranscriptionEngine) -> None:
+def request_model_alias(value: str | None, engine: ServingEngine) -> str:
     if value is None or not value.strip():
-        return
+        return engine.default_alias
     normalized = value.strip()
-    if normalized.lower() in OPENAI_COMPATIBILITY_MODELS:
-        return
-    if normalized.lower() in {item.lower() for item in configured_model_ids(engine)}:
-        return
-
-    known_models = []
-    for spec in ASR_MODELS.values():
-        known_models.extend((spec.alias, spec.alias.removesuffix("-8bit"), spec.repo_id))
-    if normalized.lower() in {item.lower() for item in known_models}:
-        raise ApiRequestError(
-            f"Model {normalized!r} is not loaded by this server. Restart with `mlx-stt serve --model ...` "
-            "or omit the model field to use the server default.",
-            param="model",
-        )
-    raise ApiRequestError(
-        f"Unsupported local model {normalized!r}. Omit the model field to use the server default.",
-        param="model",
-    )
+    if normalized.lower() in OPENAI_COMPATIBILITY_MODELS or normalized.lower() == "default":
+        return engine.default_alias
+    try:
+        return engine.resolve_model_alias(normalized)
+    except MlxSttError as exc:
+        raise ApiRequestError(str(exc), param="model") from exc
 
 
 def usage_payload(payload: dict[str, Any]) -> dict[str, Any]:
@@ -270,18 +247,19 @@ async def save_upload(upload: UploadFile) -> Path:
 
 
 def create_app(
-    engine: TranscriptionEngine,
+    engine: ServingEngine,
     *,
     api_key: str | None = None,
 ) -> Starlette:
     inference_lock = asyncio.Lock()
 
     async def health(_request: Request) -> JSONResponse:
+        info = engine.health_info()
         return JSONResponse(
             {
                 "status": "ok",
-                "model": engine.asr_spec.alias,
-                "alignment": engine.aligner is not None,
+                **info,
+                "model": info.get("default_model"),
                 "ffmpeg_available": ffmpeg_executable() is not None,
             }
         )
@@ -294,11 +272,18 @@ def create_app(
                 "object": "list",
                 "data": [
                     {
-                        "id": engine.asr_spec.alias,
+                        "id": info["alias"],
                         "object": "model",
                         "created": 0,
                         "owned_by": "mlx-stt",
+                        "mlx_stt": {
+                            "loaded": info["loaded"],
+                            "default": info["default"],
+                            "repo_id": info["repo_id"],
+                            "estimated_runtime_memory_gb": info["estimated_runtime_memory_gb"],
+                        },
                     }
+                    for info in engine.model_infos()
                 ],
             }
         )
@@ -330,7 +315,7 @@ def create_app(
                     param="response_format",
                 )
 
-            validate_model(form_text(form, "model"), engine)
+            model_alias = request_model_alias(form_text(form, "model"), engine)
             language = form_text(form, "language") or None
 
             upload = form.get("file")
@@ -342,6 +327,7 @@ def create_app(
             async with inference_lock:
                 payload = await asyncio.to_thread(
                     engine.transcribe,
+                    model_alias,
                     uploaded_path,
                     align=include_words,
                     language=language,
@@ -353,6 +339,8 @@ def create_app(
             )
         except ApiRequestError as exc:
             return error_response(exc.status_code, exc.message, param=exc.param)
+        except InsufficientMemoryError as exc:
+            return error_response(503, str(exc), error_type="server_error", code="insufficient_memory")
         except MlxSttError as exc:
             return error_response(400, str(exc))
         except Exception:
@@ -372,7 +360,7 @@ def create_app(
 
 
 def serve(
-    engine: TranscriptionEngine,
+    engine: ServingEngine,
     *,
     host: str,
     port: int,

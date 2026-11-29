@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gc
 import json
 import os
 import sys
@@ -91,6 +92,17 @@ class TranscriptionEngine:
         with self._lock:
             self._load_locked()
 
+    def unload_asr(self) -> None:
+        with self._lock:
+            self.asr = None
+            try:
+                import mlx.core as mx
+
+                mx.clear_cache()
+            except Exception:
+                pass
+            gc.collect()
+
     def _resolve_locked(self) -> None:
         if self.resolved_model is None:
             self.resolved_model = resolve_model(self.asr_spec, explicit_path=self.explicit_model_path, download=True)
@@ -116,7 +128,7 @@ class TranscriptionEngine:
         language: str | None = None,
         verbose: bool | None = None,
     ) -> dict[str, Any]:
-        if align and not self.load_aligner:
+        if align and not self.load_aligner and self.aligner is None:
             raise MlxSttError("Forced alignment was requested, but the aligner model is not loaded")
         with self._lock:
             return self._transcribe_locked(
