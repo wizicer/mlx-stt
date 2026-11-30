@@ -2,8 +2,16 @@ from __future__ import annotations
 
 import pytest
 
-from mlx_stt.errors import ModelResolutionError
-from mlx_stt.models import ASR_MODELS, DEFAULT_ASR_ALIAS, find_local_model, resolve_model
+from mlx_stt.errors import MlxSttError, ModelResolutionError
+from mlx_stt.models import (
+    ALIGNER_LANGUAGES,
+    ASR_LANGUAGES,
+    ASR_MODELS,
+    DEFAULT_ASR_ALIAS,
+    canonical_language,
+    find_local_model,
+    resolve_model,
+)
 
 
 def make_model(path, repo_name="config"):
@@ -54,3 +62,13 @@ def test_missing_model_error_is_actionable(tmp_path):
 
     with pytest.raises(ModelResolutionError, match="mlx-stt models install"):
         resolve_model(spec, cache_root=tmp_path, download=False)
+
+
+def test_canonical_language_accepts_case_insensitive_names():
+    assert canonical_language("english", ASR_LANGUAGES, "ASR") == "English"
+    assert canonical_language("chinese", ALIGNER_LANGUAGES, "aligner") == "Chinese"
+
+
+def test_canonical_language_rejects_unknown_language():
+    with pytest.raises(MlxSttError, match="Unsupported ASR language"):
+        canonical_language("Klingon", ASR_LANGUAGES, "ASR")

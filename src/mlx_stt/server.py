@@ -17,6 +17,7 @@ from starlette.routing import Route
 
 from .audio import ffmpeg_executable
 from .errors import MlxSttError
+from .models import ALIGNER_LANGUAGES, ASR_LANGUAGES, canonical_language
 from .serving import InsufficientMemoryError, ServingEngine
 
 OPENAI_COMPATIBILITY_MODELS = {
@@ -119,6 +120,22 @@ def request_model_alias(value: str | None, engine: ServingEngine) -> str:
         return engine.resolve_model_alias(normalized)
     except MlxSttError as exc:
         raise ApiRequestError(str(exc), param="model") from exc
+
+
+def request_language(value: str | None, *, align: bool) -> str | None:
+    if value is None or not value.strip():
+        return None
+    try:
+        language = canonical_language(value, ASR_LANGUAGES, "ASR")
+    except MlxSttError as exc:
+        raise ApiRequestError(str(exc), param="language") from exc
+    if align and language not in ALIGNER_LANGUAGES:
+        raise ApiRequestError(
+            f"Language {language!r} is not supported by the forced aligner; "
+            "omit word timestamps or use segment-level timing",
+            param="language",
+        )
+    return language
 
 
 def usage_payload(payload: dict[str, Any]) -> dict[str, Any]:
@@ -314,16 +331,16 @@ def create_app(
                     "timestamp_granularities requires response_format=verbose_json",
                     param="response_format",
                 )
+            include_words = "word" in granularities
 
             model_alias = request_model_alias(form_text(form, "model"), engine)
-            language = form_text(form, "language") or None
+            language = request_language(form_text(form, "language"), align=include_words)
 
             upload = form.get("file")
             if not isinstance(upload, UploadFile):
                 raise ApiRequestError("Missing required audio file field 'file'", param="file")
             uploaded_path = await save_upload(upload)
 
-            include_words = "word" in granularities
             async with inference_lock:
                 payload = await asyncio.to_thread(
                     engine.transcribe,

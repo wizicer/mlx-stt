@@ -168,3 +168,45 @@ def test_serve_warns_at_startup_when_ffmpeg_is_missing(monkeypatch, capsys):
 
     assert main(["serve"]) == 0
     assert "ffmpeg was not found" in capsys.readouterr().err
+
+
+def test_transcribe_normalizes_language_and_passes_output_format(monkeypatch):
+    import mlx_stt.transcribe
+
+    calls = {}
+
+    def fake_transcribe_audio(**kwargs):
+        calls.update(kwargs)
+        return {}
+
+    monkeypatch.setattr(mlx_stt.transcribe, "transcribe_audio", fake_transcribe_audio)
+
+    assert (
+        main(
+            [
+                "transcribe",
+                "input.wav",
+                "-o",
+                "result.srt",
+                "--format",
+                "srt",
+                "--language",
+                "english",
+                "--no-align",
+            ]
+        )
+        == 0
+    )
+    assert calls["language"] == "English"
+    assert calls["output_format"] == "srt"
+    assert calls["align"] is False
+
+
+def test_transcribe_rejects_unknown_language(capsys):
+    assert main(["transcribe", "input.wav", "-o", "result.json", "--language", "Klingon", "--no-align"]) == 2
+    assert "Unsupported ASR language" in capsys.readouterr().err
+
+
+def test_transcribe_rejects_aligner_unsupported_language_with_alignment(capsys):
+    assert main(["transcribe", "input.wav", "-o", "result.json", "--language", "Arabic"]) == 2
+    assert "not supported by the forced aligner" in capsys.readouterr().err

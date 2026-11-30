@@ -8,11 +8,14 @@ from typing import Any
 
 from .errors import MlxSttError
 from .models import (
+    ALIGNER_LANGUAGES,
     ALIGNER_MODELS,
+    ASR_LANGUAGES,
     ASR_MODELS,
     DEFAULT_ALIGNER_ALIAS,
     DEFAULT_ASR_ALIAS,
     ModelSpec,
+    canonical_language,
     resolve_model,
 )
 from .transcribe import TranscriptionEngine, load_stt_model
@@ -232,6 +235,14 @@ class ServingEngine:
             raise MlxSttError(f"Model {model_alias!r} is not allowed by this server")
         with self._lock:
             if align:
+                effective_language = language or self.language
+                if effective_language:
+                    canonical = canonical_language(effective_language, ASR_LANGUAGES, "ASR")
+                    if canonical not in ALIGNER_LANGUAGES:
+                        raise MlxSttError(
+                            f"Language {canonical!r} is not supported by the forced aligner; "
+                            "use segment-level timing or a supported language"
+                        )
                 self._ensure_aligner_locked()
             engine = self._ensure_asr_locked(model_alias)
             try:

@@ -73,7 +73,7 @@ curl http://127.0.0.1:8080/v1/audio/transcriptions -F file=@audio.wav
 <small>
 测试音频长 276.874 秒；时间为串行测试中位数，不包含首次模型下载。
 “—”表示该方案未测或不支持。OpenASR 输出为 segment 级时间，不是严格逐字时间戳。
-完整测试条件见 <a href="benchmark.md">benchmark.md</a>。
+完整测试条件见 <a href="benchmark.zh-CN.md">benchmark.zh-CN.md</a>（English: <a href="benchmark.md">benchmark.md</a>）。
 </small>
 
 ## 支持的语言
@@ -86,7 +86,7 @@ CLI 和 API 默认使用中文。可以通过 `--language` 或 API 的 `language
 
 ## 命令
 
-- [`transcribe`](#transcribe)：音频文件转 JSON 转写
+- [`transcribe`](#transcribe)：音频文件转写（JSON/SRT/VTT/TXT）
 - [`serve`](#serve)：OpenAI 兼容的本地 HTTP API
 - [`models`](#models)：查看或下载模型权重
 - [`probe`](#probe)：检查 MLX/Metal 环境
@@ -95,13 +95,14 @@ CLI 和 API 默认使用中文。可以通过 `--language` 或 API 的 `language
 
 ```bash
 mlx-stt transcribe input.wav -o result.json
+mlx-stt transcribe input.wav -o result.srt
 mlx-stt transcribe input.wav -o -
 mlx-stt transcribe input.wav --model qwen3-asr-0.6b-8bit -o result.json
 mlx-stt transcribe input.wav --no-align -o result.json
 mlx-stt transcribe input.wav --verbose -o result.json
 ```
 
-常用选项：`--language`（默认 `Chinese`）、`--model`、`--model-path`、`--aligner-path`、`--no-align` 和 `--verbose`。首次运行会下载 ASR 和对齐模型；`--no-align` 会跳过对齐模型，磁盘占用更小。
+常用选项：`--language`（默认 `Chinese`；会按 ASR 支持语言校验）、`--format`（`json`、`srt`、`vtt` 或 `txt`；省略时按 `-o` 扩展名推断）、`--model`、`--model-path`、`--aligner-path`、`--no-align` 和 `--verbose`。首次运行会下载 ASR 和对齐模型；`--no-align` 会跳过对齐模型，磁盘占用更小。
 
 ### serve
 
@@ -265,7 +266,7 @@ uv run pytest
 ```bash
 uv sync --locked --extra build
 uv run python scripts/build_release.py --macos-target 15
-uv run python scripts/smoke_release.py dist/mlx-stt-0.2.1-macos15-arm64.tar.gz --skip-probe
+uv run python scripts/smoke_release.py dist/mlx-stt-0.2.1-macos15-arm64.tar.gz
 ```
 
 在 macOS 26 构建机上应使用 `--macos-target 26`。MLX Metal wheel 与 macOS target

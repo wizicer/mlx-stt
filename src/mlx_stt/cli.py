@@ -12,10 +12,13 @@ from pathlib import Path
 from . import __version__
 from .errors import MlxSttError
 from .models import (
+    ALIGNER_LANGUAGES,
     ALIGNER_MODELS,
+    ASR_LANGUAGES,
     ASR_MODELS,
     DEFAULT_ASR_ALIAS,
     all_model_specs,
+    canonical_language,
     configured_model_root,
     directory_size,
     find_local_model,
@@ -33,9 +36,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    transcribe = subparsers.add_parser("transcribe", help="transcribe an audio file to JSON")
+    transcribe = subparsers.add_parser("transcribe", help="transcribe an audio file")
     transcribe.add_argument("input", type=Path, help="input audio; 16 kHz mono PCM WAV is used directly")
-    transcribe.add_argument("-o", "--output", type=Path, required=True, help="output JSON path, or '-' for stdout")
+    transcribe.add_argument("-o", "--output", type=Path, required=True, help="output path, or '-' for stdout")
+    transcribe.add_argument(
+        "--format",
+        dest="output_format",
+        choices=("json", "srt", "vtt", "txt"),
+        help="output format (default: json, or inferred from the -o file extension)",
+    )
     transcribe.add_argument("--language", default="Chinese", help="language passed to Qwen3-ASR (default: Chinese)")
     transcribe.add_argument("--model", choices=sorted(ASR_MODELS), default=DEFAULT_ASR_ALIAS, help="ASR model alias")
     transcribe.add_argument("--model-path", type=Path, help="local ASR model directory")
@@ -222,6 +231,7 @@ def parse_model_paths(values: list[str] | None, allowed_aliases: list[str]) -> d
 def command_serve(args: argparse.Namespace) -> int:
     if not 1 <= args.port <= 65535:
         raise MlxSttError("--port must be between 1 and 65535")
+    language = canonical_language(args.language, ASR_LANGUAGES, "ASR")
 
     from .audio import ffmpeg_executable
     from .server import serve
@@ -243,7 +253,7 @@ def command_serve(args: argparse.Namespace) -> int:
         default_alias=default_alias,
         model_paths=model_paths,
         aligner_path=args.aligner_path,
-        language=args.language,
+        language=language,
         chunk_seconds=args.chunk_seconds,
         memory_budget_bytes=memory_budget_bytes,
     )
@@ -261,16 +271,24 @@ def command_serve(args: argparse.Namespace) -> int:
 def command_transcribe(args: argparse.Namespace) -> int:
     from .transcribe import transcribe_audio
 
+    language = canonical_language(args.language, ASR_LANGUAGES, "ASR")
+    align = not args.no_align
+    if align and language not in ALIGNER_LANGUAGES:
+        raise MlxSttError(
+            f"Language {language!r} is not supported by the forced aligner; "
+            f"use --no-align or choose one of: {', '.join(ALIGNER_LANGUAGES)}"
+        )
     transcribe_audio(
         input_path=args.input,
         output_path=args.output,
         model_alias=args.model,
         model_path=args.model_path,
         aligner_path=args.aligner_path,
-        align=not args.no_align,
-        language=args.language,
+        align=align,
+        language=language,
         chunk_seconds=args.chunk_seconds,
         verbose=args.verbose,
+        output_format=args.output_format,
     )
     return 0
 

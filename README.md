@@ -73,7 +73,7 @@ On an Apple M5 / 24 GB machine, using the same 4 minute 37 second Chinese audio 
 <small>
 The test audio is 276.874 seconds long. Times are serial-test medians and exclude the first model download.
 “—” means the option was not tested or does not support that mode. OpenASR returns segment-level timing rather than strict word-level timestamps.
-See <a href="benchmark.md">benchmark.md</a> for the complete test conditions. The benchmark document is currently written in Chinese.
+See <a href="benchmark.md">benchmark.md</a> for the complete test conditions. A Chinese version is available at <a href="benchmark.zh-CN.md">benchmark.zh-CN.md</a>.
 </small>
 
 ## Languages
@@ -86,7 +86,7 @@ The CLI and API default to Chinese. Pass `--language` or the API `language` fiel
 
 ## Commands
 
-- [`transcribe`](#transcribe): audio file to JSON transcript
+- [`transcribe`](#transcribe): audio file to transcript (JSON/SRT/VTT/TXT)
 - [`serve`](#serve): OpenAI-compatible local HTTP API
 - [`models`](#models): inspect or download model weights
 - [`probe`](#probe): check the MLX/Metal environment
@@ -95,13 +95,14 @@ The CLI and API default to Chinese. Pass `--language` or the API `language` fiel
 
 ```bash
 mlx-stt transcribe input.wav -o result.json
+mlx-stt transcribe input.wav -o result.srt
 mlx-stt transcribe input.wav -o -
 mlx-stt transcribe input.wav --model qwen3-asr-0.6b-8bit -o result.json
 mlx-stt transcribe input.wav --no-align -o result.json
 mlx-stt transcribe input.wav --verbose -o result.json
 ```
 
-Useful options: `--language` (default `Chinese`), `--model`, `--model-path`, `--aligner-path`, `--no-align`, and `--verbose`. The first run downloads the ASR and aligner models; `--no-align` skips the aligner and uses less disk space.
+Useful options: `--language` (default `Chinese`; validated against the supported ASR languages), `--format` (`json`, `srt`, `vtt`, or `txt`; inferred from the `-o` extension when omitted), `--model`, `--model-path`, `--aligner-path`, `--no-align`, and `--verbose`. The first run downloads the ASR and aligner models; `--no-align` skips the aligner and uses less disk space.
 
 ### serve
 
@@ -265,7 +266,7 @@ Build a release artifact:
 ```bash
 uv sync --locked --extra build
 uv run python scripts/build_release.py --macos-target 15
-uv run python scripts/smoke_release.py dist/mlx-stt-0.2.1-macos15-arm64.tar.gz --skip-probe
+uv run python scripts/smoke_release.py dist/mlx-stt-0.2.1-macos15-arm64.tar.gz
 ```
 
 On a macOS 26 build machine, use `--macos-target 26`. The MLX Metal wheel must

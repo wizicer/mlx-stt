@@ -1,51 +1,51 @@
 # Benchmark
 
-本文记录 `mlx-stt` 与多种 Qwen3-ASR 1.7B 实现方案在同一段中文音频上的对比测试。
+This document records a comparison between `mlx-stt` and several Qwen3-ASR 1.7B implementations on the same Chinese audio clip.
 
-## 测试条件
+## Test conditions
 
-- 日期：2026-11-26
-- 机器：Apple M5 / 24 GB / macOS 26
-- 状态：接通电源，系统空闲，各方案串行运行
-- 音频：276.874 秒中文语音，16 kHz / mono / PCM WAV
-- 录音场景：在路上边走边录，包含路边环境噪声
-- 参考文本：以早期识别结果为基础，由作者人工校对
-- 模型：测试前已下载完成，模型下载时间不计入结果
-- 计时：从进程启动到输出文件写完，包含模型加载、识别、可选对齐和写出结果
-- 轮次：各方案按耗时运行 1–3 轮；表内为中位数，单次运行会标明
+- Date: 2026-11-26
+- Machine: Apple M5 / 24 GB / macOS 26
+- State: plugged in, system idle, solutions run serially
+- Audio: 276.874 seconds of Chinese speech, 16 kHz / mono / PCM WAV
+- Recording scenario: recorded while walking outdoors, with roadside ambient noise
+- Reference text: based on an early recognition result and manually proofread by the author
+- Models: downloaded before testing; model download time is excluded
+- Timing: process start through output file write, including model load, recognition, optional alignment, and result writing
+- Rounds: each solution ran 1–3 times ordered by duration; the table shows medians, with single runs noted
 
-## 结果
+## Results
 
-| 方案 | 仅转写 | 转写＋逐字时间戳 | CER | 峰值内存 |
+| Solution | Transcription only | Transcription + word timestamps | CER | Peak memory |
 |---|---:|---:|---:|---:|
-| [mlx-stt](https://github.com/wizicer/mlx-stt) 0.1.1 | 16.58 秒（15.30 / 16.58 / 19.98） | 20.39 秒（18.90 / 20.39 / 25.39） | 0.84% | 5.14 / 7.36 GB |
-| 原 Python MLX 测试适配器 | 17.42 秒（15.95 / 17.42 / 21.34） | 21.11 秒（19.63 / 21.11 / 26.40） | 0.84% | 5.13 / 7.36 GB |
-| [OneAsr](https://github.com/eclipse005/OneAsr) | — | 52.48 秒（51.49 / 53.48） | 1.40% | 4.62 GB |
-| [QwenASR](https://github.com/huanglizhuo/QwenASR) Rust CPU | 32.17 秒（30.24 / 32.17 / 38.48） | 54.85 秒（1 次） | 0.98% | 4.41 / 6.58 GB |
-| [qwen3-asr-wgpu](https://github.com/eclipse005/qwen3-asr-wgpu) | — | 55.75 秒（53.79 / 57.71） | 0.84% | 6.41 GB |
-| [OpenASR](https://github.com/QuintinShaw/openasr) 1.7B q8 | — | 162.32 秒（156.08 / 168.57）* | 12.50% | 0.92 GB |
-| [second-state qwen3_asr_rs](https://github.com/second-state/qwen3_asr_rs) | 138.03 秒（1 次，3 个分段合计） | — | 1.40% | 18.27 GB |
-| [qwen3-asr-rs](https://github.com/alan890104/qwen3-asr-rs) Candle | 212.68 秒（1 次） | — | 0.84% | 17.32 GB |
+| [mlx-stt](https://github.com/wizicer/mlx-stt) 0.1.1 | 16.58 s (15.30 / 16.58 / 19.98) | 20.39 s (18.90 / 20.39 / 25.39) | 0.84% | 5.14 / 7.36 GB |
+| Original Python MLX test adapter | 17.42 s (15.95 / 17.42 / 21.34) | 21.11 s (19.63 / 21.11 / 26.40) | 0.84% | 5.13 / 7.36 GB |
+| [OneAsr](https://github.com/eclipse005/OneAsr) | — | 52.48 s (51.49 / 53.48) | 1.40% | 4.62 GB |
+| [QwenASR](https://github.com/huanglizhuo/QwenASR) Rust CPU | 32.17 s (30.24 / 32.17 / 38.48) | 54.85 s (1 run) | 0.98% | 4.41 / 6.58 GB |
+| [qwen3-asr-wgpu](https://github.com/eclipse005/qwen3-asr-wgpu) | — | 55.75 s (53.79 / 57.71) | 0.84% | 6.41 GB |
+| [OpenASR](https://github.com/QuintinShaw/openasr) 1.7B q8 | — | 162.32 s (156.08 / 168.57)* | 12.50% | 0.92 GB |
+| [second-state qwen3_asr_rs](https://github.com/second-state/qwen3_asr_rs) | 138.03 s (1 run, 3 segments total) | — | 1.40% | 18.27 GB |
+| [qwen3-asr-rs](https://github.com/alan890104/qwen3-asr-rs) Candle | 212.68 s (1 run) | — | 0.84% | 17.32 GB |
 
-“—”表示该方案未测或不支持。峰值内存列中两个数值分别对应仅转写和转写＋对齐；只有一个数值时表示对应测试模式的峰值。
+"—" means the solution was not tested or does not support that mode. The two peak-memory values correspond to transcription-only and transcription+alignment; a single value indicates the peak for the corresponding mode.
 
-\* OpenASR 输出为 segment 级时间，不是严格逐字时间戳。
+\* OpenASR returns segment-level timing, not strict word-level timestamps.
 
-## 结果解读
+## Interpretation
 
-- 在这次测试中，`mlx-stt` 是最快的完整方案：一条命令完成本地中文转写和逐字时间戳输出。
-- `mlx-stt` 与原始 Python MLX 测试适配器速度接近，说明打包后的 Homebrew 版本没有明显性能损失。
-- `mlx-stt`、wgpu 和 Candle 在本次样本上的 CER 都为 0.84%，但后两者分别缺少完整逐字时间戳流程或需要明显更多内存。
-- QwenASR Rust CPU 的准确率接近第一梯队，但完整对齐流程耗时明显高于 MLX 方案。
+- In this test, `mlx-stt` is the fastest complete solution: one command produces local Chinese transcription and word-level timestamps.
+- `mlx-stt` is close to the original Python MLX test adapter, indicating the packaged Homebrew version has no obvious performance loss.
+- `mlx-stt`, wgpu, and Candle all reached 0.84% CER on this sample, but the latter two lack a complete word-timestamp pipeline or require significantly more memory.
+- QwenASR Rust CPU accuracy is close to the top tier, but its full alignment pipeline is much slower than the MLX solutions.
 
-## 限制
+## Limitations
 
-- 只测试了一段 4 分 37 秒的中文语音，不能代表所有语言、音频长度和噪声环境。
-- 参考文本以早期识别结果为基础人工校对，因此 CER 更适合用于同一音频上的相对比较。
-- 没有人工标注的逐字时间真值，本测试只比较文本 CER，不量化时间戳误差。
-- 各方案的模型精度、量化方式、音频分段和输出能力不同，不能把差异简单归因于编程语言或 CPU/GPU。
-- 系统温度和负载会明显影响绝对耗时；表内结果来自同一个系统空闲测试窗口。
+- Only one 4m37s Chinese clip was tested; this does not represent all languages, audio lengths, or noise environments.
+- The reference text was proofread from an early recognition result, so CER is better suited to relative comparison on the same audio.
+- There is no human-annotated word-level timestamp ground truth; this test compares text CER only and does not quantify timestamp error.
+- The solutions differ in model precision, quantization, audio chunking, and output capabilities, so differences cannot be simply attributed to programming language or CPU/GPU.
+- System temperature and load noticeably affect absolute times; the table comes from the same idle test window.
 
-## 补充验证
+## Additional validation
 
-在 Apple M4 / 16 GB / macOS 15.3.1 上，`mlx-stt` 0.1.1 使用相同样本完成验证：仅转写中位 34.81 秒，转写＋逐字时间戳中位 73.14 秒，CER 0.84%。该结果用于验证 macOS 15 兼容性和输出一致性，不与 M5 结果直接比较。
+On Apple M4 / 16 GB / macOS 15.3.1, `mlx-stt` 0.1.1 completed validation with the same sample: transcription-only median 34.81 s, transcription+word-timestamps median 73.14 s, CER 0.84%. This result verifies macOS 15 compatibility and output consistency and is not directly compared with the M5 results.

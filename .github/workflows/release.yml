@@ -56,7 +56,7 @@ jobs:
 
       - name: Smoke-test release artifact
         shell: bash
-        run: uv run python scripts/smoke_release.py "dist/mlx-stt-${VERSION}-macos${{ matrix.macos_target }}-arm64.tar.gz" --skip-probe
+        run: uv run python scripts/smoke_release.py "dist/mlx-stt-${VERSION}-macos${{ matrix.macos_target }}-arm64.tar.gz"
 
       - name: Verify checksum
         shell: bash

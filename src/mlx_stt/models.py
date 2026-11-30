@@ -4,11 +4,67 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from .errors import ModelResolutionError
+from .errors import MlxSttError, ModelResolutionError
 
 MODEL_DIR_ENV = "MLX_STT_MODEL_DIR"
 DEFAULT_ASR_ALIAS = "qwen3-asr-1.7b-8bit"
 DEFAULT_ALIGNER_ALIAS = "qwen3-forced-aligner-0.6b-8bit"
+
+ASR_LANGUAGES = (
+    "Chinese",
+    "English",
+    "Cantonese",
+    "Arabic",
+    "German",
+    "French",
+    "Spanish",
+    "Portuguese",
+    "Indonesian",
+    "Italian",
+    "Korean",
+    "Russian",
+    "Thai",
+    "Vietnamese",
+    "Japanese",
+    "Turkish",
+    "Hindi",
+    "Malay",
+    "Dutch",
+    "Swedish",
+    "Danish",
+    "Finnish",
+    "Polish",
+    "Czech",
+    "Filipino",
+    "Persian",
+    "Greek",
+    "Romanian",
+    "Hungarian",
+    "Macedonian",
+)
+ALIGNER_LANGUAGES = (
+    "Chinese",
+    "Cantonese",
+    "English",
+    "German",
+    "Spanish",
+    "French",
+    "Italian",
+    "Portuguese",
+    "Russian",
+    "Korean",
+    "Japanese",
+)
+
+
+def canonical_language(value: str, allowed_languages: tuple[str, ...], kind: str = "language") -> str:
+    text = str(value).strip()
+    for name in allowed_languages:
+        if text.lower() == name.lower():
+            return name
+    raise MlxSttError(
+        f"Unsupported {kind} language {value!r}. Supported languages: {', '.join(allowed_languages)}"
+    )
 
 
 @dataclass(frozen=True)

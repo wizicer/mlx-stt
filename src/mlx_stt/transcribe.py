@@ -55,6 +55,80 @@ def write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
             os.unlink(temporary_name)
 
 
+OUTPUT_FORMATS = {"json", "srt", "vtt", "txt"}
+
+
+def infer_output_format(output_path: Path | str, explicit_format: str | None = None) -> str:
+    if explicit_format is not None:
+        output_format = explicit_format.strip().lower()
+        if output_format not in OUTPUT_FORMATS:
+            raise MlxSttError(f"Unsupported output format: {explicit_format}")
+        return output_format
+    suffix = Path(output_path).suffix.lower()
+    if suffix in {".srt", ".vtt", ".txt"}:
+        return suffix[1:]
+    return "json"
+
+
+def _subtitle_timestamp_parts(seconds: float) -> tuple[int, int, int, int]:
+    total_ms = max(0, int(round(float(seconds) * 1000)))
+    hours, remainder = divmod(total_ms, 3_600_000)
+    minutes, remainder = divmod(remainder, 60_000)
+    secs, millis = divmod(remainder, 1000)
+    return hours, minutes, secs, millis
+
+
+def _srt_timestamp(seconds: float) -> str:
+    hours, minutes, secs, millis = _subtitle_timestamp_parts(seconds)
+    return f"{hours:02d}:{minutes:02d}:{secs:02d},{millis:03d}"
+
+
+def _vtt_timestamp(seconds: float) -> str:
+    hours, minutes, secs, millis = _subtitle_timestamp_parts(seconds)
+    return f"{hours:02d}:{minutes:02d}:{secs:02d}.{millis:03d}"
+
+
+def _subtitle_cues(payload: dict[str, Any]) -> list[tuple[float, float, str]]:
+    cues = []
+    for segment in payload.get("segments", []):
+        text = str(segment.get("text", "")).strip()
+        if not text:
+            continue
+        cues.append((float(segment["start"]), float(segment["end"]), text))
+    return cues
+
+
+def transcript_to_srt(payload: dict[str, Any]) -> str:
+    lines: list[str] = []
+    for index, (start, end, text) in enumerate(_subtitle_cues(payload), 1):
+        lines.extend([str(index), f"{_srt_timestamp(start)} --> {_srt_timestamp(end)}", text, ""])
+    if not lines:
+        return ""
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def transcript_to_vtt(payload: dict[str, Any]) -> str:
+    lines = ["WEBVTT", ""]
+    for start, end, text in _subtitle_cues(payload):
+        lines.extend([f"{_vtt_timestamp(start)} --> {_vtt_timestamp(end)}", text, ""])
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def transcript_to_txt(payload: dict[str, Any]) -> str:
+    text = str(payload.get("text", ""))
+    return text if text.endswith("\n") else text + "\n"
+
+
+def render_transcript(payload: dict[str, Any], output_format: str) -> str:
+    if output_format == "srt":
+        return transcript_to_srt(payload)
+    if output_format == "vtt":
+        return transcript_to_vtt(payload)
+    if output_format == "txt":
+        return transcript_to_txt(payload)
+    raise MlxSttError(f"Unsupported output format: {output_format}")
+
+
 class TranscriptionEngine:
     def __init__(
         self,
@@ -227,6 +301,7 @@ def transcribe_audio(
     language: str = "Chinese",
     chunk_seconds: int = 120,
     verbose: bool = False,
+    output_format: str | None = None,
 ) -> dict[str, Any]:
     engine = TranscriptionEngine(
         model_alias=model_alias,
@@ -240,9 +315,18 @@ def transcribe_audio(
     )
     payload = engine.transcribe(input_path, align=align, language=language, verbose=verbose)
     output_path = Path(output_path).expanduser()
-    if str(output_path) == "-":
-        json.dump(payload, sys.stdout, ensure_ascii=False, indent=2)
-        sys.stdout.write("\n")
+    resolved_format = infer_output_format(output_path, output_format)
+    if resolved_format == "json":
+        if str(output_path) == "-":
+            json.dump(payload, sys.stdout, ensure_ascii=False, indent=2)
+            sys.stdout.write("\n")
+        else:
+            write_json_atomic(output_path, payload)
     else:
-        write_json_atomic(output_path, payload)
+        content = render_transcript(payload, resolved_format)
+        if str(output_path) == "-":
+            sys.stdout.write(content)
+        else:
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            output_path.write_text(content, encoding="utf-8")
     return payload

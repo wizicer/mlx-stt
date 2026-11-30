@@ -303,3 +303,52 @@ def test_openai_sdk_can_read_verbose_word_timestamps(tmp_path, write_pcm_wav):
     assert result.segments[0].text == "你好"
     assert engine.calls[0]["model"] == DEFAULT_ALIAS
     assert engine.calls[0]["align"] is True
+
+
+def test_language_is_normalized(tmp_path, write_pcm_wav):
+    source = write_pcm_wav(tmp_path / "input.wav", seconds=0.1)
+    client, engine = client_and_engine()
+
+    response = client.post(
+        "/v1/audio/transcriptions",
+        files=wav_upload(source),
+        data={"language": "english"},
+    )
+
+    assert response.status_code == 200
+    assert engine.calls[0]["language"] == "English"
+
+
+def test_invalid_language_returns_openai_style_error(tmp_path, write_pcm_wav):
+    source = write_pcm_wav(tmp_path / "input.wav", seconds=0.1)
+    client, _engine = client_and_engine()
+
+    response = client.post(
+        "/v1/audio/transcriptions",
+        files=wav_upload(source),
+        data={"language": "Klingon"},
+    )
+
+    assert response.status_code == 400
+    error = response.json()["error"]
+    assert error["param"] == "language"
+    assert "Unsupported ASR language" in error["message"]
+
+
+def test_word_timestamps_reject_language_without_aligner_support(tmp_path, write_pcm_wav):
+    source = write_pcm_wav(tmp_path / "input.wav", seconds=0.1)
+    client, engine = client_and_engine()
+
+    response = client.post(
+        "/v1/audio/transcriptions",
+        files=wav_upload(source),
+        data={
+            "response_format": "verbose_json",
+            "timestamp_granularities[]": "word",
+            "language": "Arabic",
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error"]["param"] == "language"
+    assert engine.calls == []

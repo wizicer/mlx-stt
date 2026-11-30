@@ -88,3 +88,69 @@ def test_transcribe_no_align_does_not_load_aligner(tmp_path, write_pcm_wav, monk
     assert payload["metadata"]["aligner"] is None
     assert "tokens" not in payload["segments"][0]
     assert payload["segments"][0]["start"] == 0
+
+
+def test_transcribe_exports_srt_from_output_extension(tmp_path, write_pcm_wav, monkeypatch):
+    source = write_pcm_wav(tmp_path / "input.wav", seconds=1.0)
+    output = tmp_path / "result.srt"
+    asr_path = make_model(tmp_path / "asr-model")
+    aligner_path = make_model(tmp_path / "aligner-model")
+
+    def fake_load(path):
+        return FakeAsr() if path == asr_path else FakeAligner()
+
+    monkeypatch.setattr("mlx_stt.transcribe.load_stt_model", fake_load)
+
+    payload = transcribe_audio(
+        input_path=source,
+        output_path=output,
+        model_path=asr_path,
+        aligner_path=aligner_path,
+        align=True,
+    )
+
+    assert payload["text"] == "你好"
+    assert output.read_text(encoding="utf-8") == "1\n00:00:00,100 --> 00:00:00,400\n你好\n"
+
+
+def test_transcribe_exports_vtt_with_explicit_format(tmp_path, write_pcm_wav, monkeypatch):
+    source = write_pcm_wav(tmp_path / "input.wav", seconds=1.0)
+    output = tmp_path / "result.txt"
+    asr_path = make_model(tmp_path / "asr-model")
+    aligner_path = make_model(tmp_path / "aligner-model")
+
+    def fake_load(path):
+        return FakeAsr() if path == asr_path else FakeAligner()
+
+    monkeypatch.setattr("mlx_stt.transcribe.load_stt_model", fake_load)
+
+    transcribe_audio(
+        input_path=source,
+        output_path=output,
+        model_path=asr_path,
+        aligner_path=aligner_path,
+        align=True,
+        output_format="vtt",
+    )
+
+    assert output.read_text(encoding="utf-8") == "WEBVTT\n\n00:00:00.100 --> 00:00:00.400\n你好\n"
+
+
+def test_transcribe_exports_txt_from_output_extension(tmp_path, write_pcm_wav, monkeypatch):
+    source = write_pcm_wav(tmp_path / "input.wav", seconds=1.0)
+    output = tmp_path / "result.txt"
+    asr_path = make_model(tmp_path / "asr-model")
+
+    def fake_load(path):
+        return FakeAsr()
+
+    monkeypatch.setattr("mlx_stt.transcribe.load_stt_model", fake_load)
+
+    transcribe_audio(
+        input_path=source,
+        output_path=output,
+        model_path=asr_path,
+        align=False,
+    )
+
+    assert output.read_text(encoding="utf-8") == "你好\n"
