@@ -266,7 +266,7 @@ Build a release artifact:
 ```bash
 uv sync --locked --extra build
 uv run python scripts/build_release.py --macos-target 15
-uv run python scripts/smoke_release.py dist/mlx-stt-0.2.1-macos15-arm64.tar.gz
+uv run python scripts/smoke_release.py dist/mlx-stt-0.2.3-macos15-arm64.tar.gz
 ```
 
 On a macOS 26 build machine, use `--macos-target 26`. The MLX Metal wheel must
