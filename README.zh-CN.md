@@ -1,33 +1,60 @@
 # mlx-stt
 
-在 Apple Silicon Mac 上本地运行的多语言语音转文字工具，输出文本和 token/字级时间戳。
-
 [![CI](https://github.com/wizicer/mlx-stt/actions/workflows/ci.yml/badge.svg)](https://github.com/wizicer/mlx-stt/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/wizicer/mlx-stt)](https://github.com/wizicer/mlx-stt/releases)
-[![Platform](https://img.shields.io/badge/platform-macOS%20arm64-black)](#环境要求)
+[![Platform](https://img.shields.io/badge/platform-macOS%20arm64-black)](#安装)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-`mlx-stt` 基于 MLX、mlx-audio、Qwen3-ASR 和 Qwen3-ForcedAligner。音频只在你的 Mac 上处理，不会上传。
+在 Apple Silicon Mac 上本地运行的语音转文字：文本、分段和 token/字级时间戳，并提供 OpenAI 兼容的本地 API。
 
-## 支持的语言
+`mlx-stt` 基于 MLX、mlx-audio、Qwen3-ASR 和 Qwen3-ForcedAligner。音频只在你的 Mac 上处理，不会上传。我选择 MLX 是因为 Rust 方案无法同时满足速度、体积和时间戳的组合；它在下面的对比中是最快的。
 
-默认 ASR 模型支持 30 种语言：
+## 安装
 
-中文、英语、粤语、阿拉伯语、德语、法语、西班牙语、葡萄牙语、印尼语、意大利语、韩语、俄语、泰语、越南语、日语、土耳其语、印地语、马来语、荷兰语、瑞典语、丹麦语、芬兰语、波兰语、捷克语、菲律宾语、波斯语、希腊语、罗马尼亚语、匈牙利语、马其顿语。
+- 搭载 Apple Silicon 的 Mac
+- macOS 15 或更高版本（arm64）
+- 默认模型首次下载约 3.75 GB，请预留至少 4 GB 磁盘空间
+- 可选：安装 `ffmpeg` 以支持 MP3、M4A 等非 WAV 输入
 
-精确 token/字级时间戳使用 Qwen3-ForcedAligner，目前支持 11 种语言：
+```bash
+brew install wizicer/tap/mlx-stt
+mlx-stt --version
+mlx-stt probe
+```
 
-中文、粤语、英语、德语、西班牙语、法语、意大利语、葡萄牙语、俄语、韩语、日语。
+首次安装时 Homebrew 会自动添加 `wizicer/tap`。`probe` 会检查 MLX/Metal 是否可用，不会下载模型。
 
-CLI 和 API 默认使用中文。可以通过 `--language` 或 API 的 `language` 字段选择其他支持的语言。不在对齐模型支持列表中的语言，建议使用 `--no-align`，或在 API 中只请求 segment 级别的时间。
+## 快速开始
 
-## 为什么是 mlx-stt
+```bash
+mlx-stt transcribe input.wav -o result.json
+```
 
-这个项目源于一次实际选型。最初我希望直接使用一个现成库，因为语音转文字看起来已经是非常成熟的能力；但在寻找和实测过程中发现，现有方案很难同时满足速度、准确率、体积和逐字时间戳的需求。
+<p><img src="docs/assets/mlx-stt-demo.gif" alt="mlx-stt 终端演示" width="720"></p>
 
-我一开始更倾向于使用轻量小巧的 Rust 实现，但现有 Rust 方案在完整功能下的性能受到明显制约。最终选择基于 MLX 的方案：体积适中，在本次对比测试中速度最快，识别准确率也处于第一梯队，并能稳定输出逐字时间戳。
+首次运行会自动下载默认模型；下载完成后，后续转写复用 Hugging Face 缓存。
+
+如果只想得到文本和分段、不需要 token/字级时间戳：
+
+```bash
+mlx-stt transcribe input.wav -o result.json --no-align
+```
+
+MP3、M4A、视频音轨等非 WAV 输入可以先安装 `ffmpeg`：
+
+```bash
+brew install ffmpeg
+mlx-stt transcribe input.mp3 -o result.json
+```
+
+本地 API：
+
+```bash
+mlx-stt serve
+curl http://127.0.0.1:8080/v1/audio/transcriptions -F file=@audio.wav
+```
 
 ## 性能对比
 
@@ -49,77 +76,52 @@ CLI 和 API 默认使用中文。可以通过 `--language` 或 API 的 `language
 完整测试条件见 <a href="benchmark.md">benchmark.md</a>。
 </small>
 
-## 功能
+## 支持的语言
 
-- 多语言语音转文字，输出结构化 JSON
-- 可生成逐字开始/结束时间，适合字幕、剪辑和检索
-- 通过 Homebrew 安装，不污染系统 Python 环境
-- 可提供 OpenAI 兼容的本地 HTTP API
-- 模型只需下载一次，升级软件不会重复下载
-- 非 WAV 音频可借助 `ffmpeg` 自动转换
+默认 ASR 模型支持 30 种语言：中文、英语、粤语、阿拉伯语、德语、法语、西班牙语、葡萄牙语、印尼语、意大利语、韩语、俄语、泰语、越南语、日语、土耳其语、印地语、马来语、荷兰语、瑞典语、丹麦语、芬兰语、波兰语、捷克语、菲律宾语、波斯语、希腊语、罗马尼亚语、匈牙利语、马其顿语。
 
-## 环境要求
+精确 token/字级时间戳使用 Qwen3-ForcedAligner，目前支持 11 种语言：中文、粤语、英语、德语、西班牙语、法语、意大利语、葡萄牙语、俄语、韩语、日语。
 
-- 搭载 Apple Silicon 的 Mac
-- macOS 15 或更高版本（arm64）
-- 默认模型首次下载约 3.75 GB，请预留至少 4 GB 磁盘空间
-- 可选：安装 `ffmpeg` 以支持 MP3、M4A 等非 WAV 输入
+CLI 和 API 默认使用中文。可以通过 `--language` 或 API 的 `language` 字段选择其他支持的语言。不在对齐模型支持列表中的语言，建议使用 `--no-align`，或在 API 中只请求 segment 级别的时间。
 
-## 安装
+## 命令
 
-```bash
-brew install wizicer/tap/mlx-stt
-```
+- [`transcribe`](#transcribe)：音频文件转 JSON 转写
+- [`serve`](#serve)：OpenAI 兼容的本地 HTTP API
+- [`models`](#models)：查看或下载模型权重
+- [`probe`](#probe)：检查 MLX/Metal 环境
 
-首次安装时 Homebrew 会自动添加 `wizicer/tap`。
-
-确认安装：
-
-```bash
-mlx-stt --version
-mlx-stt probe
-```
-
-## 快速开始
+### transcribe
 
 ```bash
 mlx-stt transcribe input.wav -o result.json
+mlx-stt transcribe input.wav -o -
+mlx-stt transcribe input.wav --model qwen3-asr-0.6b-8bit -o result.json
+mlx-stt transcribe input.wav --no-align -o result.json
+mlx-stt transcribe input.wav --verbose -o result.json
 ```
 
-首次运行会自动下载默认模型；下载完成后，后续转写不需要重复下载。
+常用选项：`--language`（默认 `Chinese`）、`--model`、`--model-path`、`--aligner-path`、`--no-align` 和 `--verbose`。首次运行会下载 ASR 和对齐模型；`--no-align` 会跳过对齐模型，磁盘占用更小。
 
-如果只想得到文本和分段、不需要逐字时间戳：
-
-```bash
-mlx-stt transcribe input.wav -o result.json --no-align
-```
-
-`--no-align` 会跳过时间戳模型，下载体积更小，通常也更快。
-
-MP3、M4A、视频音轨等其他输入可以先安装 `ffmpeg`：
-
-```bash
-brew install ffmpeg
-mlx-stt transcribe input.mp3 -o result.json
-```
-
-## 本地 API
-
-启动 OpenAI 兼容的本地转写服务：
+### serve
 
 ```bash
 mlx-stt serve
+mlx-stt serve --model qwen3-asr-1.7b-8bit --model qwen3-asr-0.6b-8bit
+mlx-stt serve --host 0.0.0.0 --port 8080 --api-key "$MLX_STT_API_KEY"
+```
+
+Endpoints：
+
+```text
+GET  /health
+GET  /v1/models
+POST /v1/audio/transcriptions
 ```
 
 服务默认监听 `127.0.0.1:8080`。启动时如果未检测到 `ffmpeg`，会立即在终端输出警告；此时只能直接处理 16 kHz mono PCM WAV 输入。`/health` 中的 `ffmpeg_available` 也会显示检测结果。
 
-默认情况下，服务允许并加载 1.7B 模型。可以通过多次 `--model` 或逗号分隔来允许多个模型：
-
-```bash
-mlx-stt serve --model qwen3-asr-1.7b-8bit --model qwen3-asr-0.6b-8bit
-```
-
-默认模型是 `qwen3-asr-1.7b-8bit`（如果它在允许列表中）；否则使用第一个允许的模型。客户端可以在请求的 `model` 字段中传入 alias、短名称、Hugging Face repo ID 或 `default` 来选择允许的模型；`whisper-1` 等 OpenAI 兼容名称也会映射到默认模型。
+默认情况下，服务允许并加载 1.7B 模型。可以通过多次 `--model` 或逗号分隔来允许多个模型。默认模型是 `qwen3-asr-1.7b-8bit`（如果它在允许列表中）；否则使用第一个允许的模型。客户端可以在请求的 `model` 字段中传入 alias、短名称、Hugging Face repo ID 或 `default` 来选择允许的模型；`whisper-1` 等 OpenAI 兼容名称也会映射到默认模型。
 
 模型按需加载。`/v1/models` 会列出允许的模型以及当前是否已加载；`/health` 会返回 `allowed_models`、`loaded_models` 和 `memory_budget_bytes`。所有 ASR 模型共享同一个 forced aligner。服务会根据 `--memory-budget` 估算模型内存，并在需要时按 LRU 淘汰 ASR 模型；默认预算为物理内存的 75%，也支持 `12GB`、`8GiB`、`75%` 等写法。如果内存预算不足以加载任何模型，请求会返回 HTTP 503 和 `code: insufficient_memory`。
 
@@ -163,11 +165,33 @@ print(result.text)
 print(result.words)
 ```
 
-转写请求默认串行处理，避免多个模型推理任务同时占用过多内存。可以用 `--api-key` 或 `MLX_STT_API_KEY` 启用 Bearer token 校验。当前支持 `json`、`text` 和 `verbose_json` 响应；暂不支持 streaming、SRT/VTT 或说话人分离。
+转写请求默认串行处理，避免多个模型推理任务同时占用过多内存。可以用 `--api-key` 或 `MLX_STT_API_KEY` 启用 Bearer token 校验；只有设置 API key 时才建议把 `--host` 改成 `0.0.0.0`。当前支持 `json`、`text` 和 `verbose_json` 响应；暂不支持 streaming、SRT/VTT 或说话人分离。
+
+### models
+
+```bash
+mlx-stt models list
+mlx-stt models install default
+```
+
+`models install default` 会提前下载 ASR 和对齐模型。如果首次下载较慢，可以先启用镜像：
+
+```bash
+export HF_ENDPOINT=https://hf-mirror.com
+mlx-stt models install default
+```
+
+### probe
+
+```bash
+mlx-stt probe
+```
+
+输出 MLX 版本、Metal 是否可用、设备、Python 版本以及是否为冻结二进制。
 
 ## 输出
 
-输出文件包含完整文本、分段和可选逐字时间戳。结构示例（节选）：
+输出文件包含完整文本、分段和可选 token/字级时间戳。结构示例（节选）：
 
 ```json
 {
@@ -180,44 +204,20 @@ print(result.words)
       "end": 3.2,
       "tokens": [
         {
-          "text": "分",
+          "text": "字",
           "start": 0.0,
           "end": 0.2
         }
       ]
     }
   ]
+}
 ```
 
 也可以直接输出到终端：
 
 ```bash
 mlx-stt transcribe input.wav -o -
-```
-
-## 常用命令
-
-```bash
-# 查看模型缓存状态
-mlx-stt models list
-
-# 提前下载默认模型
-mlx-stt models install default
-
-# 使用较小的 0.6B 识别模型
-mlx-stt transcribe input.wav --model qwen3-asr-0.6b-8bit -o result.json
-
-# 查看运行进度
-mlx-stt transcribe input.wav -o result.json --verbose
-```
-
-## 模型下载加速
-
-如果首次下载模型较慢，可以在下载前启用镜像：
-
-```bash
-export HF_ENDPOINT=https://hf-mirror.com
-mlx-stt models install default
 ```
 
 ## 隐私
