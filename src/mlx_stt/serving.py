@@ -18,6 +18,7 @@ from .models import (
     canonical_language,
     resolve_model,
 )
+from .tokenizers import install_align_patches
 from .transcribe import TranscriptionEngine, load_stt_model
 
 GIB = 1024**3
@@ -173,6 +174,7 @@ class ServingEngine:
                 download=True,
             )
         self._aligner = load_stt_model(self._resolved_aligner)
+        install_align_patches()
         for engine in self._engines.values():
             engine.aligner = self._aligner
 

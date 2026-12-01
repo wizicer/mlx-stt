@@ -36,10 +36,10 @@ mlx-stt transcribe input.wav -o result.json
 
 The first run downloads the default models automatically; later runs reuse the Hugging Face cache.
 
-Text and segments only, without token-level timestamps:
+Token/character-level timestamps are off by default; enable them with `--align`:
 
 ```bash
-mlx-stt transcribe input.wav -o result.json --no-align
+mlx-stt transcribe input.wav -o result.json --align
 ```
 
 Non-WAV input with `ffmpeg`:
@@ -82,7 +82,9 @@ The default ASR model supports 30 languages: Chinese, English, Cantonese, Arabic
 
 Precise token/character timestamps use Qwen3-ForcedAligner, which supports 11 languages: Chinese, Cantonese, English, German, Spanish, French, Italian, Portuguese, Russian, Korean, Japanese.
 
-The CLI and API default to Chinese. Pass `--language` or the API `language` field to select another supported language. For languages outside the aligner list, use `--no-align` or request segment-level timing only.
+The CLI and API default to Chinese. Pass `--language` or the API `language` field to select another supported language. For languages outside the aligner list, omit `--align` or request segment-level timing only.
+
+Japanese and Korean word-level timestamps need optional tokenizer packages that are not bundled. Japanese prefers `nagisa`, which is downloaded automatically on first use (about 50-70 MB) into `~/.mlx-stt/tokenizers`, and falls back to a built-in lightweight segmenter if the download is unavailable. Korean uses `soynlp` when present and otherwise a whitespace tokenizer. Set `MLX_STT_TOKENIZER_HOME` to relocate the cache and `MLX_STT_PIP_INDEX_URL` to use a package mirror.
 
 ## Commands
 
@@ -98,11 +100,11 @@ mlx-stt transcribe input.wav -o result.json
 mlx-stt transcribe input.wav -o result.srt
 mlx-stt transcribe input.wav -o -
 mlx-stt transcribe input.wav --model qwen3-asr-0.6b-8bit -o result.json
-mlx-stt transcribe input.wav --no-align -o result.json
+mlx-stt transcribe input.wav --align -o result.json
 mlx-stt transcribe input.wav --verbose -o result.json
 ```
 
-Useful options: `--language` (default `Chinese`; validated against the supported ASR languages), `--format` (`json`, `srt`, `vtt`, or `txt`; inferred from the `-o` extension when omitted), `--model`, `--model-path`, `--aligner-path`, `--no-align`, and `--verbose`. The first run downloads the ASR and aligner models; `--no-align` skips the aligner and uses less disk space.
+Useful options: `--language` (default `Chinese`; validated against the supported ASR languages), `--format` (`json`, `srt`, `vtt`, or `txt`; inferred from the `-o` extension when omitted), `--model`, `--model-path`, `--aligner-path`, `--align`/`--no-align` (token timestamps; off by default), and `--verbose`. The first run downloads the ASR model; `--align` additionally downloads the aligner model and uses more disk space.
 
 ### serve
 
@@ -244,7 +246,7 @@ For an existing local model directory, pass it directly:
 mlx-stt transcribe input.wav \
   --model-path /path/to/Qwen3-ASR-1.7B-8bit \
   --aligner-path /path/to/Qwen3-ForcedAligner-0.6B-8bit \
-  -o result.json
+  --align -o result.json
 ```
 
 </details>

@@ -28,6 +28,18 @@ from .models import (
 )
 
 
+def _apply_external_pythonpath() -> None:
+    raw = os.environ.get("MLX_STT_PYTHONPATH")
+    if not raw:
+        return
+    for entry in raw.split(os.pathsep):
+        candidate = Path(entry).expanduser()
+        if candidate.is_dir():
+            resolved = str(candidate.resolve())
+            if resolved not in sys.path:
+                sys.path.append(resolved)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="mlx-stt",
@@ -49,7 +61,12 @@ def build_parser() -> argparse.ArgumentParser:
     transcribe.add_argument("--model", choices=sorted(ASR_MODELS), default=DEFAULT_ASR_ALIAS, help="ASR model alias")
     transcribe.add_argument("--model-path", type=Path, help="local ASR model directory")
     transcribe.add_argument("--aligner-path", type=Path, help="local forced-aligner model directory")
-    transcribe.add_argument("--no-align", action="store_true", help="skip forced alignment and token timestamps")
+    transcribe.add_argument(
+        "--align",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="enable forced alignment and token timestamps (default: disabled)",
+    )
     transcribe.add_argument("--chunk-seconds", type=int, default=120, help=argparse.SUPPRESS)
     transcribe.add_argument("--verbose", action="store_true", help="show mlx-audio progress while transcribing")
     transcribe.set_defaults(handler=command_transcribe)
@@ -272,11 +289,11 @@ def command_transcribe(args: argparse.Namespace) -> int:
     from .transcribe import transcribe_audio
 
     language = canonical_language(args.language, ASR_LANGUAGES, "ASR")
-    align = not args.no_align
+    align = bool(args.align)
     if align and language not in ALIGNER_LANGUAGES:
         raise MlxSttError(
             f"Language {language!r} is not supported by the forced aligner; "
-            f"use --no-align or choose one of: {', '.join(ALIGNER_LANGUAGES)}"
+            f"omit --align or choose one of: {', '.join(ALIGNER_LANGUAGES)}"
         )
     transcribe_audio(
         input_path=args.input,
@@ -294,6 +311,7 @@ def command_transcribe(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    _apply_external_pythonpath()
     args = build_parser().parse_args(argv)
     try:
         return int(args.handler(args))

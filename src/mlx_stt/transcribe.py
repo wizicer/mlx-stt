@@ -19,6 +19,7 @@ from .models import (
     DEFAULT_ASR_ALIAS,
     resolve_model,
 )
+from .tokenizers import install_align_patches
 
 
 def load_stt_model(path: Path) -> Any:
@@ -193,6 +194,7 @@ class TranscriptionEngine:
             self.asr = load_stt_model(self.resolved_model)
         if self.aligner is None and self.resolved_aligner is not None:
             self.aligner = load_stt_model(self.resolved_aligner)
+            install_align_patches()
 
     def transcribe(
         self,

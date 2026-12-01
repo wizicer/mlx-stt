@@ -21,7 +21,7 @@ Type "sh make_demo_audio.sh" Enter
 Sleep 3s
 Show
 
-Type "mlx-stt transcribe demo.wav -o result.json --verbose" Sleep 300ms Enter
+Type "mlx-stt transcribe demo.wav -o result.json --align --verbose" Sleep 300ms Enter
 Sleep 9s
 
 Type "python3 show_result.py result.json" Sleep 300ms Enter

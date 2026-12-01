@@ -36,10 +36,10 @@ mlx-stt transcribe input.wav -o result.json
 
 首次运行会自动下载默认模型；下载完成后，后续转写复用 Hugging Face 缓存。
 
-如果只想得到文本和分段、不需要 token/字级时间戳：
+token/字级时间戳默认关闭；需要时加 `--align`：
 
 ```bash
-mlx-stt transcribe input.wav -o result.json --no-align
+mlx-stt transcribe input.wav -o result.json --align
 ```
 
 MP3、M4A、视频音轨等非 WAV 输入可以先安装 `ffmpeg`：
@@ -82,7 +82,9 @@ curl http://127.0.0.1:8080/v1/audio/transcriptions -F file=@audio.wav
 
 精确 token/字级时间戳使用 Qwen3-ForcedAligner，目前支持 11 种语言：中文、粤语、英语、德语、西班牙语、法语、意大利语、葡萄牙语、俄语、韩语、日语。
 
-CLI 和 API 默认使用中文。可以通过 `--language` 或 API 的 `language` 字段选择其他支持的语言。不在对齐模型支持列表中的语言，建议使用 `--no-align`，或在 API 中只请求 segment 级别的时间。
+CLI 和 API 默认使用中文。可以通过 `--language` 或 API 的 `language` 字段选择其他支持的语言。不在对齐模型支持列表中的语言，建议省略 `--align`，或在 API 中只请求 segment 级别的时间。
+
+日文和韩文的逐词时间戳依赖可选分词包，默认不打包。日文优先使用 `nagisa`，首次使用时会自动下载（约 50–70 MB）到 `~/.mlx-stt/tokenizers`，下载不可用时回退到内置轻量分词；韩文在有 `soynlp` 时使用它，否则用空白分词。可用 `MLX_STT_TOKENIZER_HOME` 更换缓存目录，用 `MLX_STT_PIP_INDEX_URL` 指定包镜像。
 
 ## 命令
 
@@ -98,11 +100,11 @@ mlx-stt transcribe input.wav -o result.json
 mlx-stt transcribe input.wav -o result.srt
 mlx-stt transcribe input.wav -o -
 mlx-stt transcribe input.wav --model qwen3-asr-0.6b-8bit -o result.json
-mlx-stt transcribe input.wav --no-align -o result.json
+mlx-stt transcribe input.wav --align -o result.json
 mlx-stt transcribe input.wav --verbose -o result.json
 ```
 
-常用选项：`--language`（默认 `Chinese`；会按 ASR 支持语言校验）、`--format`（`json`、`srt`、`vtt` 或 `txt`；省略时按 `-o` 扩展名推断）、`--model`、`--model-path`、`--aligner-path`、`--no-align` 和 `--verbose`。首次运行会下载 ASR 和对齐模型；`--no-align` 会跳过对齐模型，磁盘占用更小。
+常用选项：`--language`（默认 `Chinese`；会按 ASR 支持语言校验）、`--format`（`json`、`srt`、`vtt` 或 `txt`；省略时按 `-o` 扩展名推断）、`--model`、`--model-path`、`--aligner-path`、`--align`/`--no-align`（token 时间戳；默认关闭）和 `--verbose`。首次运行会下载 ASR 模型；`--align` 还会额外下载对齐模型，磁盘占用更大。
 
 ### serve
 
@@ -244,7 +246,7 @@ mlx-stt models install default
 mlx-stt transcribe input.wav \
   --model-path /path/to/Qwen3-ASR-1.7B-8bit \
   --aligner-path /path/to/Qwen3-ForcedAligner-0.6B-8bit \
-  -o result.json
+  --align -o result.json
 ```
 
 </details>

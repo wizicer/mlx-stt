@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -202,11 +203,49 @@ def test_transcribe_normalizes_language_and_passes_output_format(monkeypatch):
     assert calls["align"] is False
 
 
+def test_transcribe_align_is_opt_in(monkeypatch):
+    import mlx_stt.transcribe
+
+    calls = {}
+
+    def fake_transcribe_audio(**kwargs):
+        calls.update(kwargs)
+        return {}
+
+    monkeypatch.setattr(mlx_stt.transcribe, "transcribe_audio", fake_transcribe_audio)
+
+    assert main(["transcribe", "input.wav", "-o", "result.json"]) == 0
+    assert calls["align"] is False
+    assert main(["transcribe", "input.wav", "-o", "result.json", "--align"]) == 0
+    assert calls["align"] is True
+    assert main(["transcribe", "input.wav", "-o", "result.json", "--no-align"]) == 0
+    assert calls["align"] is False
+
+
 def test_transcribe_rejects_unknown_language(capsys):
     assert main(["transcribe", "input.wav", "-o", "result.json", "--language", "Klingon", "--no-align"]) == 2
     assert "Unsupported ASR language" in capsys.readouterr().err
 
 
 def test_transcribe_rejects_aligner_unsupported_language_with_alignment(capsys):
-    assert main(["transcribe", "input.wav", "-o", "result.json", "--language", "Arabic"]) == 2
+    assert main(["transcribe", "input.wav", "-o", "result.json", "--language", "Arabic", "--align"]) == 2
     assert "not supported by the forced aligner" in capsys.readouterr().err
+
+
+def test_external_pythonpath_is_appended(monkeypatch, tmp_path):
+    import mlx_stt.cli as cli_module
+
+    first = tmp_path / "one"
+    second = tmp_path / "two"
+    first.mkdir()
+    second.mkdir()
+    monkeypatch.setenv("MLX_STT_PYTHONPATH", os.pathsep.join([str(first), str(second)]))
+    before = list(sys.path)
+    try:
+        cli_module._apply_external_pythonpath()
+        cli_module._apply_external_pythonpath()
+        assert str(first.resolve()) in sys.path
+        assert str(second.resolve()) in sys.path
+        assert sys.path.count(str(first.resolve())) == 1
+    finally:
+        sys.path[:] = before
