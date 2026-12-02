@@ -1,6 +1,6 @@
 [project]
 name = "mlx-stt"
-version = "0.2.3"
+version = "0.3.0"
 description = "Local speech-to-text CLI for Apple Silicon powered by MLX and Qwen3-ASR"
 readme = "README.md"
 license = { file = "LICENSE" }
