@@ -17,7 +17,7 @@ from starlette.routing import Route
 
 from .audio import ffmpeg_executable
 from .errors import MlxSttError
-from .models import ALIGNER_LANGUAGES, ASR_LANGUAGES, canonical_language
+from .models import ALIGNER_LANGUAGES, ASR_MODELS, canonical_language
 from .serving import InsufficientMemoryError, ServingEngine
 
 OPENAI_COMPATIBILITY_MODELS = {
@@ -122,14 +122,15 @@ def request_model_alias(value: str | None, engine: ServingEngine) -> str:
         raise ApiRequestError(str(exc), param="model") from exc
 
 
-def request_language(value: str | None, *, align: bool) -> str | None:
+def request_language(value: str | None, *, align: bool, model_alias: str) -> str | None:
     if value is None or not value.strip():
         return None
+    spec = ASR_MODELS[model_alias]
     try:
-        language = canonical_language(value, ASR_LANGUAGES, "ASR")
+        language = canonical_language(value, spec.languages, "ASR", spec.language_codes)
     except MlxSttError as exc:
         raise ApiRequestError(str(exc), param="language") from exc
-    if align and language not in ALIGNER_LANGUAGES:
+    if align and not spec.self_aligned and language not in ALIGNER_LANGUAGES:
         raise ApiRequestError(
             f"Language {language!r} is not supported by the forced aligner; "
             "omit word timestamps or use segment-level timing",
@@ -334,7 +335,7 @@ def create_app(
             include_words = "word" in granularities
 
             model_alias = request_model_alias(form_text(form, "model"), engine)
-            language = request_language(form_text(form, "language"), align=include_words)
+            language = request_language(form_text(form, "language"), align=include_words, model_alias=model_alias)
 
             upload = form.get("file")
             if not isinstance(upload, UploadFile):

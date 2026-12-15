@@ -14,7 +14,6 @@ from .errors import MlxSttError
 from .models import (
     ALIGNER_LANGUAGES,
     ALIGNER_MODELS,
-    ASR_LANGUAGES,
     ASR_MODELS,
     DEFAULT_ASR_ALIAS,
     all_model_specs,
@@ -57,7 +56,7 @@ def build_parser() -> argparse.ArgumentParser:
         choices=("json", "srt", "vtt", "txt"),
         help="output format (default: json, or inferred from the -o file extension)",
     )
-    transcribe.add_argument("--language", default="Chinese", help="language passed to Qwen3-ASR (default: Chinese)")
+    transcribe.add_argument("--language", default="Chinese", help="language for the ASR model (default: Chinese)")
     transcribe.add_argument("--model", choices=sorted(ASR_MODELS), default=DEFAULT_ASR_ALIAS, help="ASR model alias")
     transcribe.add_argument("--model-path", type=Path, help="local ASR model directory")
     transcribe.add_argument("--aligner-path", type=Path, help="local forced-aligner model directory")
@@ -69,12 +68,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     transcribe.add_argument("--chunk-seconds", type=int, default=120, help=argparse.SUPPRESS)
     transcribe.add_argument("--verbose", action="store_true", help="show mlx-audio progress while transcribing")
+    transcribe.add_argument(
+        "--transcript-mode",
+        choices=("verbatim", "clean"),
+        default="verbatim",
+        help="Cohere Transcribe output mode (default: verbatim)",
+    )
     transcribe.set_defaults(handler=command_transcribe)
 
     serve = subparsers.add_parser("serve", help="run an OpenAI-compatible local transcription API")
     serve.add_argument("--host", default="127.0.0.1", help="host interface to bind (default: 127.0.0.1)")
     serve.add_argument("--port", type=int, default=8080, help="port to bind (default: 8080)")
-    serve.add_argument("--language", default="Chinese", help="default language passed to Qwen3-ASR")
+    serve.add_argument("--language", default="Chinese", help="default language for the ASR model")
     serve.add_argument(
         "--model",
         action="append",
@@ -100,6 +105,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="uvicorn log level (default: info)",
     )
     serve.add_argument("--chunk-seconds", type=int, default=120, help=argparse.SUPPRESS)
+    serve.add_argument(
+        "--transcript-mode",
+        choices=("verbatim", "clean"),
+        default="verbatim",
+        help="Cohere Transcribe output mode (default: verbatim)",
+    )
     serve.set_defaults(handler=command_serve)
 
     models = subparsers.add_parser("models", help="inspect or download model weights")
@@ -248,7 +259,6 @@ def parse_model_paths(values: list[str] | None, allowed_aliases: list[str]) -> d
 def command_serve(args: argparse.Namespace) -> int:
     if not 1 <= args.port <= 65535:
         raise MlxSttError("--port must be between 1 and 65535")
-    language = canonical_language(args.language, ASR_LANGUAGES, "ASR")
 
     from .audio import ffmpeg_executable
     from .server import serve
@@ -263,6 +273,9 @@ def command_serve(args: argparse.Namespace) -> int:
 
     allowed_aliases = parse_serve_models(args.model)
     default_alias = DEFAULT_ASR_ALIAS if DEFAULT_ASR_ALIAS in allowed_aliases else allowed_aliases[0]
+    language = canonical_language(
+        args.language, ASR_MODELS[default_alias].languages, "ASR", ASR_MODELS[default_alias].language_codes
+    )
     model_paths = parse_model_paths(args.model_path, allowed_aliases)
     memory_budget_bytes = parse_memory_budget(args.memory_budget, physical_memory_bytes())
     engine = ServingEngine(
@@ -273,6 +286,7 @@ def command_serve(args: argparse.Namespace) -> int:
         language=language,
         chunk_seconds=args.chunk_seconds,
         memory_budget_bytes=memory_budget_bytes,
+        transcript_mode=args.transcript_mode,
     )
     engine.load()
     serve(
@@ -288,9 +302,10 @@ def command_serve(args: argparse.Namespace) -> int:
 def command_transcribe(args: argparse.Namespace) -> int:
     from .transcribe import transcribe_audio
 
-    language = canonical_language(args.language, ASR_LANGUAGES, "ASR")
+    spec = ASR_MODELS[args.model]
+    language = canonical_language(args.language, spec.languages, "ASR", spec.language_codes)
     align = bool(args.align)
-    if align and language not in ALIGNER_LANGUAGES:
+    if align and not spec.self_aligned and language not in ALIGNER_LANGUAGES:
         raise MlxSttError(
             f"Language {language!r} is not supported by the forced aligner; "
             f"omit --align or choose one of: {', '.join(ALIGNER_LANGUAGES)}"
@@ -306,6 +321,7 @@ def command_transcribe(args: argparse.Namespace) -> int:
         chunk_seconds=args.chunk_seconds,
         verbose=args.verbose,
         output_format=args.output_format,
+        transcript_mode=args.transcript_mode,
     )
     return 0
 

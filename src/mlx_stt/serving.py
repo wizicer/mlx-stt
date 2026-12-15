@@ -10,7 +10,6 @@ from .errors import MlxSttError
 from .models import (
     ALIGNER_LANGUAGES,
     ALIGNER_MODELS,
-    ASR_LANGUAGES,
     ASR_MODELS,
     DEFAULT_ALIGNER_ALIAS,
     DEFAULT_ASR_ALIAS,
@@ -83,6 +82,7 @@ class ServingEngine:
         chunk_seconds: int = 120,
         memory_budget_bytes: int | None = None,
         verbose: bool = False,
+        transcript_mode: str = "verbatim",
     ) -> None:
         aliases = list(allowed_aliases) if allowed_aliases else [default_alias]
         if not aliases:
@@ -103,6 +103,7 @@ class ServingEngine:
         self.language = language
         self.chunk_seconds = chunk_seconds
         self.verbose = verbose
+        self.transcript_mode = transcript_mode
         self.model_paths = dict(model_paths or {})
         self.aligner_path = aligner_path
         self.memory_budget_bytes = (
@@ -128,6 +129,7 @@ class ServingEngine:
                 verbose=verbose,
                 load_aligner=False,
                 preload=False,
+                transcript_mode=transcript_mode,
             )
 
     @property
@@ -235,17 +237,21 @@ class ServingEngine:
     ) -> dict[str, Any]:
         if model_alias not in self._engines:
             raise MlxSttError(f"Model {model_alias!r} is not allowed by this server")
+        spec = ASR_MODELS[model_alias]
         with self._lock:
             if align:
                 effective_language = language or self.language
                 if effective_language:
-                    canonical = canonical_language(effective_language, ASR_LANGUAGES, "ASR")
-                    if canonical not in ALIGNER_LANGUAGES:
+                    canonical = canonical_language(
+                        effective_language, spec.languages, "ASR", spec.language_codes
+                    )
+                    if not spec.self_aligned and canonical not in ALIGNER_LANGUAGES:
                         raise MlxSttError(
                             f"Language {canonical!r} is not supported by the forced aligner; "
                             "use segment-level timing or a supported language"
                         )
-                self._ensure_aligner_locked()
+                if not spec.self_aligned:
+                    self._ensure_aligner_locked()
             engine = self._ensure_asr_locked(model_alias)
             try:
                 return engine.transcribe(
@@ -258,7 +264,8 @@ class ServingEngine:
 
     def load(self) -> None:
         with self._lock:
-            self._ensure_aligner_locked()
+            if any(not ASR_MODELS[alias].self_aligned for alias in self.allowed_aliases):
+                self._ensure_aligner_locked()
             self._ensure_asr_locked(self.default_alias)
 
     def model_infos(self) -> list[dict[str, Any]]:

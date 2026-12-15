@@ -56,12 +56,40 @@ ALIGNER_LANGUAGES = (
     "Japanese",
 )
 
+COHERE_LANGUAGE_CODES = {
+    "Arabic": "ar",
+    "German": "de",
+    "Greek": "el",
+    "English": "en",
+    "Spanish": "es",
+    "French": "fr",
+    "Italian": "it",
+    "Japanese": "ja",
+    "Korean": "ko",
+    "Dutch": "nl",
+    "Polish": "pl",
+    "Portuguese": "pt",
+    "Vietnamese": "vi",
+    "Chinese": "zh",
+    "Auto": "auto",
+}
+COHERE_LANGUAGES = tuple(COHERE_LANGUAGE_CODES)
 
-def canonical_language(value: str, allowed_languages: tuple[str, ...], kind: str = "language") -> str:
+
+def canonical_language(
+    value: str,
+    allowed_languages: tuple[str, ...],
+    kind: str = "language",
+    language_codes: dict[str, str] | None = None,
+) -> str:
     text = str(value).strip()
     for name in allowed_languages:
         if text.lower() == name.lower():
             return name
+    if language_codes:
+        for name, code in language_codes.items():
+            if text.lower() == code.lower():
+                return name
     raise MlxSttError(
         f"Unsupported {kind} language {value!r}. Supported languages: {', '.join(allowed_languages)}"
     )
@@ -74,6 +102,9 @@ class ModelSpec:
     kind: str
     approximate_download: str
     estimated_runtime_memory_gb: float = 0.0
+    languages: tuple[str, ...] = ASR_LANGUAGES
+    language_codes: dict[str, str] | None = None
+    self_aligned: bool = False
 
 
 ASR_MODELS = {
@@ -90,6 +121,26 @@ ASR_MODELS = {
         kind="asr",
         approximate_download="1.01 GB",
         estimated_runtime_memory_gb=4.5,
+    ),
+    "cohere-transcribe-2.0-8bit": ModelSpec(
+        alias="cohere-transcribe-2.0-8bit",
+        repo_id="mlx-community/cohere-transcribe-2.0-8bit",
+        kind="asr",
+        approximate_download="2.3 GB",
+        estimated_runtime_memory_gb=3.5,
+        languages=COHERE_LANGUAGES,
+        language_codes=COHERE_LANGUAGE_CODES,
+        self_aligned=True,
+    ),
+    "cohere-transcribe-2.0-nano-8bit": ModelSpec(
+        alias="cohere-transcribe-2.0-nano-8bit",
+        repo_id="mlx-community/cohere-transcribe-2.0-nano-8bit",
+        kind="asr",
+        approximate_download="0.56 GB",
+        estimated_runtime_memory_gb=1.0,
+        languages=COHERE_LANGUAGES,
+        language_codes=COHERE_LANGUAGE_CODES,
+        self_aligned=True,
     ),
 }
 ALIGNER_MODELS = {

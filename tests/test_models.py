@@ -72,3 +72,17 @@ def test_canonical_language_accepts_case_insensitive_names():
 def test_canonical_language_rejects_unknown_language():
     with pytest.raises(MlxSttError, match="Unsupported ASR language"):
         canonical_language("Klingon", ASR_LANGUAGES, "ASR")
+
+
+def test_cohere_specs_are_self_aligned_with_language_codes():
+    for alias in ("cohere-transcribe-2.0-8bit", "cohere-transcribe-2.0-nano-8bit"):
+        spec = ASR_MODELS[alias]
+        assert spec.self_aligned is True
+        assert spec.language_codes is not None
+        assert spec.language_codes["Chinese"] == "zh"
+        assert spec.language_codes["Japanese"] == "ja"
+        assert spec.language_codes["Auto"] == "auto"
+        assert "Auto" in spec.languages
+        assert "Russian" not in spec.languages
+        assert canonical_language("auto", spec.languages, "ASR") == "Auto"
+        assert canonical_language("zh", spec.languages, "ASR", spec.language_codes) == "Chinese"

@@ -16,4 +16,9 @@ hiddenimports = [
     "mlx_audio.stt.models.qwen3_asr",
     "mlx_audio.stt.models.qwen3_asr.qwen3_asr",
     "mlx_audio.stt.models.qwen3_asr.qwen3_forced_aligner",
+    "mlx_audio.stt.models.cohere_asr_v2",
+    "mlx_audio.stt.models.cohere_asr_v2.cohere_asr_v2",
+    "mlx_audio.stt.models.cohere_asr_v2.alignment",
+    "mlx_audio.stt.models.cohere_asr_v2.ctc_align",
+    "tokenizers",
 ]

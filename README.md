@@ -84,6 +84,8 @@ Precise token/character timestamps use Qwen3-ForcedAligner, which supports 11 la
 
 The CLI and API default to Chinese. Pass `--language` or the API `language` field to select another supported language. For languages outside the aligner list, omit `--align` or request segment-level timing only.
 
+Two Cohere Transcribe models are also available: `cohere-transcribe-2.0-8bit` (~2.3 GB download) and `cohere-transcribe-2.0-nano-8bit` (~0.56 GB). They support 14 languages (Arabic, German, Greek, English, Spanish, French, Italian, Japanese, Korean, Dutch, Polish, Portuguese, Vietnamese, Chinese) plus `Auto` detection, and produce word-level timestamps natively without the Qwen aligner. `--align` maps to their built-in word timestamps; `--transcript-mode clean` requests cleaned transcripts instead of verbatim output.
+
 Japanese and Korean word-level timestamps need optional tokenizer packages that are not bundled. Japanese prefers `nagisa`, which is downloaded automatically on first use (about 50-70 MB) into `~/.mlx-stt/tokenizers`, and falls back to a built-in lightweight segmenter if the download is unavailable. Korean uses `soynlp` when present and otherwise a whitespace tokenizer. Set `MLX_STT_TOKENIZER_HOME` to relocate the cache and `MLX_STT_PIP_INDEX_URL` to use a package mirror.
 
 ## Commands
@@ -104,7 +106,7 @@ mlx-stt transcribe input.wav --align -o result.json
 mlx-stt transcribe input.wav --verbose -o result.json
 ```
 
-Useful options: `--language` (default `Chinese`; validated against the supported ASR languages), `--format` (`json`, `srt`, `vtt`, or `txt`; inferred from the `-o` extension when omitted), `--model`, `--model-path`, `--aligner-path`, `--align`/`--no-align` (token timestamps; off by default), and `--verbose`. The first run downloads the ASR model; `--align` additionally downloads the aligner model and uses more disk space.
+Useful options: `--language` (default `Chinese`; validated against the supported ASR languages), `--format` (`json`, `srt`, `vtt`, or `txt`; inferred from the `-o` extension when omitted), `--model`, `--model-path`, `--aligner-path`, `--align`/`--no-align` (token timestamps; off by default), `--transcript-mode` (`verbatim` or `clean`; Cohere models only), and `--verbose`. The first run downloads the ASR model; `--align` additionally downloads the aligner model and uses more disk space.
 
 ### serve
 
@@ -126,7 +128,7 @@ The service listens on `127.0.0.1:8080` by default. If `ffmpeg` is missing at st
 
 By default, the server allows and loads the 1.7B model. Allow multiple models with `--model`; repeat the flag or use comma-separated values. The default model is `qwen3-asr-1.7b-8bit` when it is allowed; otherwise the first allowed model is used. Clients can select an allowed model by passing its alias, short name, Hugging Face repo ID, or `default` in the request `model` field. OpenAI compatibility names such as `whisper-1` also resolve to the default model.
 
-Models are loaded on demand. `/v1/models` lists allowed models and whether each one is currently loaded, and `/health` reports `allowed_models`, `loaded_models`, and `memory_budget_bytes`. The server shares one forced aligner across ASR models. It estimates model memory and evicts least-recently-used ASR models when needed to stay within `--memory-budget`; the default budget is 75% of physical memory and accepts values such as `12GB`, `8GiB`, or `75%`. If no loaded model can satisfy a request, the API returns HTTP 503 with `code: insufficient_memory`.
+Models are loaded on demand. `/v1/models` lists allowed models and whether each one is currently loaded, and `/health` reports `allowed_models`, `loaded_models`, and `memory_budget_bytes`. The server shares one forced aligner across ASR models; Cohere Transcribe models do not use it because they produce word timestamps natively. It estimates model memory and evicts least-recently-used ASR models when needed to stay within `--memory-budget`; the default budget is 75% of physical memory and accepts values such as `12GB`, `8GiB`, or `75%`. If no loaded model can satisfy a request, the API returns HTTP 503 with `code: insufficient_memory`.
 
 For multiple local model directories, map each path to an alias:
 

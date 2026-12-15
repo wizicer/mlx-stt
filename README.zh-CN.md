@@ -84,6 +84,8 @@ curl http://127.0.0.1:8080/v1/audio/transcriptions -F file=@audio.wav
 
 CLI 和 API 默认使用中文。可以通过 `--language` 或 API 的 `language` 字段选择其他支持的语言。不在对齐模型支持列表中的语言，建议省略 `--align`，或在 API 中只请求 segment 级别的时间。
 
+还支持两个 Cohere Transcribe 模型：`cohere-transcribe-2.0-8bit`（下载约 2.3 GB）和 `cohere-transcribe-2.0-nano-8bit`（约 0.56 GB）。它们支持 14 种语言（阿拉伯语、德语、希腊语、英语、西班牙语、法语、意大利语、日语、韩语、荷兰语、波兰语、葡萄牙语、越南语、中文）以及 `Auto` 自动检测，并原生输出词级时间戳，不需要 Qwen 对齐模型。`--align` 对应其内置词级时间戳；`--transcript-mode clean` 可请求清理后的转写文本而非逐字稿。
+
 日文和韩文的逐词时间戳依赖可选分词包，默认不打包。日文优先使用 `nagisa`，首次使用时会自动下载（约 50–70 MB）到 `~/.mlx-stt/tokenizers`，下载不可用时回退到内置轻量分词；韩文在有 `soynlp` 时使用它，否则用空白分词。可用 `MLX_STT_TOKENIZER_HOME` 更换缓存目录，用 `MLX_STT_PIP_INDEX_URL` 指定包镜像。
 
 ## 命令
@@ -104,7 +106,7 @@ mlx-stt transcribe input.wav --align -o result.json
 mlx-stt transcribe input.wav --verbose -o result.json
 ```
 
-常用选项：`--language`（默认 `Chinese`；会按 ASR 支持语言校验）、`--format`（`json`、`srt`、`vtt` 或 `txt`；省略时按 `-o` 扩展名推断）、`--model`、`--model-path`、`--aligner-path`、`--align`/`--no-align`（token 时间戳；默认关闭）和 `--verbose`。首次运行会下载 ASR 模型；`--align` 还会额外下载对齐模型，磁盘占用更大。
+常用选项：`--language`（默认 `Chinese`；会按 ASR 支持语言校验）、`--format`（`json`、`srt`、`vtt` 或 `txt`；省略时按 `-o` 扩展名推断）、`--model`、`--model-path`、`--aligner-path`、`--align`/`--no-align`（token 时间戳；默认关闭）、`--transcript-mode`（`verbatim` 或 `clean`；仅 Cohere 模型）和 `--verbose`。首次运行会下载 ASR 模型；`--align` 还会额外下载对齐模型，磁盘占用更大。
 
 ### serve
 
@@ -126,7 +128,7 @@ POST /v1/audio/transcriptions
 
 默认情况下，服务允许并加载 1.7B 模型。可以通过多次 `--model` 或逗号分隔来允许多个模型。默认模型是 `qwen3-asr-1.7b-8bit`（如果它在允许列表中）；否则使用第一个允许的模型。客户端可以在请求的 `model` 字段中传入 alias、短名称、Hugging Face repo ID 或 `default` 来选择允许的模型；`whisper-1` 等 OpenAI 兼容名称也会映射到默认模型。
 
-模型按需加载。`/v1/models` 会列出允许的模型以及当前是否已加载；`/health` 会返回 `allowed_models`、`loaded_models` 和 `memory_budget_bytes`。所有 ASR 模型共享同一个 forced aligner。服务会根据 `--memory-budget` 估算模型内存，并在需要时按 LRU 淘汰 ASR 模型；默认预算为物理内存的 75%，也支持 `12GB`、`8GiB`、`75%` 等写法。如果内存预算不足以加载任何模型，请求会返回 HTTP 503 和 `code: insufficient_memory`。
+模型按需加载。`/v1/models` 会列出允许的模型以及当前是否已加载；`/health` 会返回 `allowed_models`、`loaded_models` 和 `memory_budget_bytes`。所有 ASR 模型共享同一个 forced aligner；Cohere Transcribe 模型原生输出词级时间戳，不使用该对齐器。服务会根据 `--memory-budget` 估算模型内存，并在需要时按 LRU 淘汰 ASR 模型；默认预算为物理内存的 75%，也支持 `12GB`、`8GiB`、`75%` 等写法。如果内存预算不足以加载任何模型，请求会返回 HTTP 503 和 `code: insufficient_memory`。
 
 多个本地模型目录可以使用 `alias=/path` 形式指定：
 

@@ -17,6 +17,7 @@ from .models import (
     ASR_MODELS,
     DEFAULT_ALIGNER_ALIAS,
     DEFAULT_ASR_ALIAS,
+    canonical_language,
     resolve_model,
 )
 from .tokenizers import install_align_patches
@@ -130,6 +131,30 @@ def render_transcript(payload: dict[str, Any], output_format: str) -> str:
     raise MlxSttError(f"Unsupported output format: {output_format}")
 
 
+def _cohere_segment(item: dict[str, Any], offset: float, *, align: bool) -> dict[str, Any] | None:
+    text = str(item.get("text", "")).strip()
+    if not text:
+        return None
+    segment = {
+        "text": text,
+        "start": round(float(item.get("start", offset)) + offset, 3),
+        "end": round(float(item.get("end", offset)) + offset, 3),
+    }
+    if align:
+        tokens = [
+            {
+                "text": str(word.get("word", "")),
+                "start": round(float(word.get("start", 0.0)) + offset, 3),
+                "end": round(float(word.get("end", 0.0)) + offset, 3),
+            }
+            for word in item.get("words", [])
+            if str(word.get("word", "")).strip()
+        ]
+        if tokens:
+            segment["tokens"] = tokens
+    return segment
+
+
 class TranscriptionEngine:
     def __init__(
         self,
@@ -142,9 +167,12 @@ class TranscriptionEngine:
         verbose: bool = False,
         load_aligner: bool = True,
         preload: bool = True,
+        transcript_mode: str = "verbatim",
     ) -> None:
         if chunk_seconds <= 0:
             raise MlxSttError("--chunk-seconds must be positive")
+        if transcript_mode not in {"verbatim", "clean"}:
+            raise MlxSttError("--transcript-mode must be 'verbatim' or 'clean'")
 
         self.model_alias = model_alias
         self.language = language
@@ -152,6 +180,8 @@ class TranscriptionEngine:
         self.verbose = verbose
         self.asr_spec = ASR_MODELS[model_alias]
         self.aligner_spec = ALIGNER_MODELS[DEFAULT_ALIGNER_ALIAS]
+        self.self_aligned = self.asr_spec.self_aligned
+        self.transcript_mode = transcript_mode
         self.explicit_model_path = model_path
         self.explicit_aligner_path = aligner_path
         self.load_aligner = load_aligner
@@ -181,7 +211,7 @@ class TranscriptionEngine:
     def _resolve_locked(self) -> None:
         if self.resolved_model is None:
             self.resolved_model = resolve_model(self.asr_spec, explicit_path=self.explicit_model_path, download=True)
-        if self.resolved_aligner is None and self.load_aligner:
+        if self.resolved_aligner is None and self.load_aligner and not self.self_aligned:
             self.resolved_aligner = resolve_model(
                 self.aligner_spec,
                 explicit_path=self.explicit_aligner_path,
@@ -204,13 +234,19 @@ class TranscriptionEngine:
         language: str | None = None,
         verbose: bool | None = None,
     ) -> dict[str, Any]:
-        if align and not self.load_aligner and self.aligner is None:
+        requested_language = canonical_language(
+            language or self.language,
+            self.asr_spec.languages,
+            "ASR",
+            self.asr_spec.language_codes,
+        )
+        if align and not self.load_aligner and self.aligner is None and not self.self_aligned:
             raise MlxSttError("Forced alignment was requested, but the aligner model is not loaded")
         with self._lock:
             return self._transcribe_locked(
                 Path(input_path).expanduser(),
                 align=align,
-                language=language or self.language,
+                language=requested_language,
                 verbose=self.verbose if verbose is None else verbose,
             )
 
@@ -235,6 +271,28 @@ class TranscriptionEngine:
             asr_tokens = 0
             chunks = split_wav(prepared.path, temp_root / "chunks", target_seconds=self.chunk_seconds)
             for chunk_path, offset in chunks:
+                if self.self_aligned:
+                    language_code = (
+                        self.asr_spec.language_codes.get(language, language)
+                        if self.asr_spec.language_codes
+                        else language
+                    )
+                    result = self.asr.generate(
+                        str(chunk_path),
+                        language=language_code,
+                        transcript_mode=self.transcript_mode,
+                        word_timestamps=align,
+                        verbose=verbose,
+                    )
+                    texts.append(str(result.text))
+                    asr_seconds += float(getattr(result, "total_time", 0.0) or 0.0)
+                    asr_tokens += int(getattr(result, "total_tokens", 0) or 0)
+                    for item in result.segments or []:
+                        segment = _cohere_segment(item, offset, align=align)
+                        if segment is not None:
+                            segments.append(segment)
+                    continue
+
                 result = self.asr.generate(str(chunk_path), language=language, verbose=verbose)
                 text = str(result.text)
                 texts.append(text)
@@ -282,12 +340,17 @@ class TranscriptionEngine:
                 "metadata": {
                     "backend": "mlx-audio",
                     "model": self.asr_spec.repo_id,
-                    "aligner": self.aligner_spec.repo_id if align else None,
+                    "aligner": (
+                        self.aligner_spec.repo_id
+                        if align and not self.self_aligned
+                        else None
+                    ),
                     "alignment": align,
                     "asr_total_time": asr_seconds,
                     "asr_total_tokens": asr_tokens,
                     "chunk_count": len(chunks),
                     "input_converted": prepared.converted,
+                    "transcript_mode": self.transcript_mode if self.self_aligned else None,
                 },
             }
 
@@ -304,6 +367,7 @@ def transcribe_audio(
     chunk_seconds: int = 120,
     verbose: bool = False,
     output_format: str | None = None,
+    transcript_mode: str = "verbatim",
 ) -> dict[str, Any]:
     engine = TranscriptionEngine(
         model_alias=model_alias,
@@ -312,8 +376,9 @@ def transcribe_audio(
         language=language,
         chunk_seconds=chunk_seconds,
         verbose=verbose,
-        load_aligner=align,
+        load_aligner=align and not ASR_MODELS[model_alias].self_aligned,
         preload=False,
+        transcript_mode=transcript_mode,
     )
     payload = engine.transcribe(input_path, align=align, language=language, verbose=verbose)
     output_path = Path(output_path).expanduser()
