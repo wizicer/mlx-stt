@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import sys
+import tempfile
 import urllib.parse
 import urllib.request
 import zipfile
@@ -17,9 +18,10 @@ _TOKENIZER_HOME = Path(
 ).expanduser()
 _SITE_PACKAGES = _TOKENIZER_HOME / "site-packages"
 _INDEX_BASE = os.environ.get("MLX_STT_PIP_INDEX_URL", "https://pypi.org/simple").rstrip("/")
-_JAPANESE_WHEELS = ("nagisa", "dynet38", "cython")
+_JAPANESE_WHEELS = ("nagisa", "dynet38", "cython", "six")
 _READY_MARKER = ".mlx-stt-tokenizers.json"
 _LOCK_NAME = ".install.lock"
+_PROVISION_VERSION = 2
 
 _nagisa = None
 _nagisa_tried = False
@@ -69,11 +71,23 @@ def _wheel_score(filename: str) -> int | None:
     return score if score > 0 else None
 
 
+def _wheel_version(filename: str):
+    parts = filename[:-4].split("-")
+    if len(parts) < 3:
+        return ()
+    try:
+        from packaging.version import parse
+
+        return parse(parts[1])
+    except Exception:
+        return tuple(int(p) if p.isdigit() else 0 for p in re.split(r"[._]", parts[1]))
+
+
 def _pick_wheel(package: str) -> tuple[str, str]:
     index_url = f"{_INDEX_BASE}/{package}/"
     with urllib.request.urlopen(index_url, timeout=30) as response:
         html = response.read().decode("utf-8", "replace")
-    best: tuple[int, str, str] | None = None
+    best: tuple[int, object, str, str] | None = None
     for href in re.findall(r'href=["\']([^"\']+)["\']', html):
         href = href.split("#", 1)[0]
         if not href.lower().endswith(".whl"):
@@ -83,11 +97,12 @@ def _pick_wheel(package: str) -> tuple[str, str]:
         if score is None:
             continue
         url = urllib.parse.urljoin(index_url, href)
-        if best is None or score > best[0]:
-            best = (score, url, filename)
+        version = _wheel_version(filename)
+        if best is None or score > best[0] or (score == best[0] and version > best[1]):
+            best = (score, version, url, filename)
     if best is None:
         raise RuntimeError(f"no compatible wheel found for {package}")
-    return best[1], best[2]
+    return best[2], best[3]
 
 
 def _download(url: str, destination: Path) -> None:
@@ -161,8 +176,14 @@ def ensure_japanese_runtime() -> bool:
         _add_tokenizer_path()
         if _import_nagisa() is not None:
             return True
-        if (_SITE_PACKAGES / _READY_MARKER).exists():
-            return False
+        marker = _SITE_PACKAGES / _READY_MARKER
+        if marker.exists():
+            try:
+                data = json.loads(marker.read_text())
+            except Exception:
+                data = {}
+            if data.get("packages") == list(_JAPANESE_WHEELS) and data.get("provision") == _PROVISION_VERSION:
+                return False
         try:
             for package in _JAPANESE_WHEELS:
                 _log(f"downloading {package} for Japanese word timestamps")
@@ -172,7 +193,9 @@ def ensure_japanese_runtime() -> bool:
                     _download(url, wheel)
                     _install_wheel(wheel)
             _SITE_PACKAGES.mkdir(parents=True, exist_ok=True)
-            (_SITE_PACKAGES / _READY_MARKER).write_text(json.dumps({"packages": list(_JAPANESE_WHEELS)}))
+            (_SITE_PACKAGES / _READY_MARKER).write_text(
+                json.dumps({"packages": list(_JAPANESE_WHEELS), "provision": _PROVISION_VERSION})
+            )
             _add_tokenizer_path()
             _log("Japanese tokenizer runtime is ready")
             return _import_nagisa() is not None

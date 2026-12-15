@@ -43,6 +43,16 @@ MLX_METAL_BINARY_REFERENCE = {
         "libjaccl.dylib": (1555552, "9cfd72679ff35c593a1d46fd30d995cc4a131eed15733617efb1118001e74084"),
         "mlx.metallib": (182351120, "dc59d1cceb1a5c7e578232e6e41e28e2c73c9463ac6dbc3886c3ee17ffc270ed"),
     },
+    ("0.32.4", "macosx_15_0_arm64"): {
+        "libmlx.dylib": (21653360, "bbe4ee5ab0a23bb4a95c6c5ee9ddc7520abbfbdd64615ee9fbb3ad218d44786b"),
+        "libjaccl.dylib": (2131216, "2429ba36c646aa37d148155c39d8fdbd5043588e5f5af2ac792a075181dbffb9"),
+        "mlx.metallib": (146852000, "f36b01c44dd5f2d9020deb1ac6ad53dc085de81af19396694c5963ef3a12137f"),
+    },
+    ("0.32.4", "macosx_26_0_arm64"): {
+        "libmlx.dylib": (21720704, "d8c9393d584e781393c3effccfccd8ba85ad0c70264edaf9f897dca9875375c6"),
+        "libjaccl.dylib": (2131168, "7890e84a96e3121c8c1c2f351e41e46ba4d92e7b7bc6275fc2b38c2773891032"),
+        "mlx.metallib": (214156448, "c6d7a3facb83568f6e4cb2cf4a8c736ee29302571a48343cb9a3a4d1cd3e3893"),
+    },
 }
 
 DEPENDENCIES = [

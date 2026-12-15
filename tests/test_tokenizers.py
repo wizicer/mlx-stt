@@ -1,3 +1,5 @@
+import zipfile
+
 from mlx_stt import tokenizers
 
 
@@ -17,6 +19,29 @@ def test_wheel_score_prefers_compatible_macos_arm64():
     assert tokenizers._wheel_score("foo-1.0-py3-none-any.whl") > 0
     assert tokenizers._wheel_score("foo-1.0-cp312-cp312-manylinux_2_17_x86_64.whl") is None
     assert tokenizers._wheel_score("not-a-wheel.txt") is None
+
+
+def test_ensure_japanese_runtime_installs_wheels(monkeypatch, tmp_path):
+    site_packages = tmp_path / "site-packages"
+    monkeypatch.setattr(tokenizers, "_TOKENIZER_HOME", tmp_path)
+    monkeypatch.setattr(tokenizers, "_SITE_PACKAGES", site_packages)
+    imports = iter([None, None, object()])
+    monkeypatch.setattr(tokenizers, "_import_nagisa", lambda: next(imports, None))
+    monkeypatch.setattr(
+        tokenizers,
+        "_pick_wheel",
+        lambda package: (f"https://example.test/{package}.whl", f"{package}-1.0-cp312-cp312-macosx_11_0_arm64.whl"),
+    )
+
+    def fake_download(url, destination):
+        with zipfile.ZipFile(destination, "w") as archive:
+            archive.writestr("nagisa/__init__.py", "")
+
+    monkeypatch.setattr(tokenizers, "_download", fake_download)
+
+    assert tokenizers.ensure_japanese_runtime() is True
+    assert (site_packages / "nagisa" / "__init__.py").exists()
+    assert (site_packages / tokenizers._READY_MARKER).exists()
 
 
 def test_install_align_patches_is_idempotent():
