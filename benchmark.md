@@ -49,3 +49,14 @@ This document records a comparison between `mlx-stt` and several Qwen3-ASR 1.7B 
 ## Additional validation
 
 On Apple M4 / 16 GB / macOS 15.3.1, `mlx-stt` 0.1.1 completed validation with the same sample: transcription-only median 34.81 s, transcription+word-timestamps median 73.14 s, CER 0.84%. This result verifies macOS 15 compatibility and output consistency and is not directly compared with the M5 results.
+
+## Cohere Transcribe 2.0
+
+`mlx-stt` 0.4.0 adds two Cohere Transcribe models with natively generated word-level timestamps (no separate aligner). Measured on Apple M4 / 16 GB / macOS 15.3.1 with the same 276.874 s Chinese clip, 3 timed rounds after warmup; timing includes model load and output writing.
+
+| Model | Transcription only | Transcription + word timestamps | CER | Peak memory |
+|---|---:|---:|---:|---:|
+| cohere-transcribe-2.0-8bit | 8.00 s (7.99 / 8.00 / 8.01) | 8.35 s (8.34 / 8.35 / 8.36) | 2.39% | 3.96 / 4.61 GB |
+| cohere-transcribe-2.0-nano-8bit | 2.77 s (2.73 / 2.77 / 2.89) | 3.11 s (3.08 / 3.11 / 3.18) | 5.20% | 1.77 / 2.42 GB |
+
+Word timestamps add only ~0.3–0.4 s because they come from the model itself. On this noisy outdoor recording, Qwen3-ASR remains more accurate (0.84% CER on M5, ~16–21 s on M4) while Cohere trades accuracy for speed: the 2.0 model is roughly 2× faster and the nano roughly 6× faster than the Qwen pipeline on the same machine.
