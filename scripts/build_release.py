@@ -235,6 +235,8 @@ def run_pyinstaller(build_root: Path) -> Path:
         "transformers.models.whisper.feature_extraction_whisper",
         "--hidden-import",
         "safetensors",
+        "--hidden-import",
+        "pickletools",
         "--copy-metadata",
         "mlx",
         "--copy-metadata",

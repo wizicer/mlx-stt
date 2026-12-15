@@ -164,7 +164,8 @@ def _import_nagisa():
         import nagisa
 
         return nagisa
-    except Exception:
+    except Exception as exc:
+        _log(f"nagisa import failed: {exc}")
         return None
 
 
